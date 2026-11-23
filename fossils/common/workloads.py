@@ -37,3 +37,18 @@ def speedometer3(filename):
         if part in filename:
             return name
     return None
+
+
+# Octane's benchmarks, by the start of the name of their scripts. Each runs in
+# its own shell process; base.js and the run-*.js drivers belong to none.
+OCTANE = ['richards', 'deltablue', 'crypto', 'raytrace', 'earley-boyer', 'regexp',
+          'splay', 'navier-stokes', 'pdfjs', 'mandreel', 'gbemu', 'code-load', 'box2d',
+          'zlib', 'typescript']
+
+
+def octane(filename):
+    name = filename.rsplit('/', 1)[-1]
+    for benchmark in OCTANE:
+        if name.startswith(benchmark):
+            return benchmark
+    return None
