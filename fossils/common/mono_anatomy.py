@@ -7,7 +7,8 @@ import struct
 
 # Fields of the per-IC arrays of compile events.
 IC_ENTRY, IC_PC, IC_START, IC_END, IC_EXIT_BYTES, IC_STUBS, IC_MODE, IC_DISPOSITION, \
-    IC_NO_INLINE, IC_NO_INLINE_OP, IC_FAILURES, IC_OPS = range(12)
+    IC_NO_INLINE, IC_NO_INLINE_OP, IC_FAILURES, IC_OPS, IC_EMIT_NS, IC_EXIT_NS, \
+    IC_TEMPLATE = range(15)
 MODES = ['specialized', 'megamorphic', 'generic']
 CHAIN_DISPOSITIONS = ('chain', 'empty', 'polymorphic', 'pushed', 'operands', 'nocopy')
 
@@ -188,3 +189,62 @@ class Codemap:
             if start <= ip < end:
                 return top[2], top[4], kind, name
         return top[2], top[4], None, None
+
+
+SUB_CATEGORIES = {
+    ('mono', 'ic-inline'): 'mono:inline-stubs',
+    ('mono', 'ic-copy'): 'mono:copy-calls',
+    ('mono', 'ic-chain'): 'mono:chain-calls',
+    ('mono', 'mono-exits'): 'mono:exits',
+    ('mono', None): 'mono:ops',
+    ('baseline', 'ic-chain'): 'baseline:chain-calls',
+    ('baseline', None): 'baseline:ops',
+    ('trampolines', 'mono-exit-trampolines'): 'mono-exit-trampolines',
+    ('trampolines', None): 'trampolines',
+    ('stub', None): 'ic-stubs',
+    ('blinterp', None): 'blinterp',
+}
+
+
+def category(codemap, ip, dso, sym):
+    """The code range of a perf sample, by JIT code range or native library."""
+    found = codemap.lookup(ip)
+    if found:
+        top, name, sub, _ = found
+        if HARNESS_SUFFIX in name:
+            return 'harness'
+        if top == 'code':
+            return f'jit:{name}'
+        return SUB_CATEGORIES.get((top, sub), SUB_CATEGORIES.get((top, None), top))
+    library = Path(dso).name if dso else '?'
+    if library == 'libxul.so':
+        return f'native:libxul.so:{libxul_part(sym)}'
+    return f'native:{library}'
+
+
+def libxul_part(sym):
+    if '_Binding::' in sym:
+        return 'dom-bindings'
+    if 'js::gc::' in sym or 'js::Nursery' in sym or 'js::GCMarker' in sym or \
+            'TenuringTracer' in sym or 'MarkingTracer' in sym:
+        return 'js-gc'
+    if sym.startswith(('js::', 'JS::', 'JS_', 'JSObject', 'JSScript', 'JSString',
+                       'JSFunction', 'JSContext', 'JSRuntime', 'bool js::', 'void js::',
+                       'static js::')) or ' js::' in sym[:40]:
+        return 'js'
+    return 'other'
+
+
+def parse(line):
+    """(pid, tid, ns, period, event, ip, sym, dso) of a perf script line."""
+    head, _, rest = line.partition(':')
+    pid, tid = head.split()[0].split('/')
+    fields = rest.split(None, 3)
+    seconds, _, fraction = head.split()[1].partition('.')
+    ns = int(seconds) * 1000000000 + int(fraction.ljust(9, '0')[:9])
+    period = int(fields[0])
+    event = fields[1].rstrip(':').removesuffix(':u')
+    ip = int(fields[2], 16)
+    symdso = fields[3] if len(fields) > 3 else ''
+    sym, _, dso = symdso.rpartition(' (')
+    return int(pid), int(tid), ns, period, event, ip, sym, dso.rstrip(')\n')

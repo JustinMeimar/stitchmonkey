@@ -79,6 +79,12 @@ its compiles out, and `perf` counts its samples apart as `harness`.
   and with shape facts surviving writes as for stable maps. Removed type
   guards are split by where the type came from: an earlier guard, the IC or
   op that produced the value, or a phi. See the docstring.
+- `anatomy`: the launch in the shape `common/anatomy.py` describes, shared
+  across benchmarks and shown on the StitchMonkey dashboard: compiles, code
+  bytes, compile time, monomorphic exits and perf counts by code range, in
+  total and per workload. A workload counts from the first IC attach or
+  Baseline compile in its scripts (see `common/workloads.py`) until the next
+  workload's.
 - `perf`: in perf launches, cycles, instructions, L1i misses and iTLB misses
   of the benchmark's content process main thread by code range, and its
   hottest libxul symbols.

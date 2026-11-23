@@ -18,65 +18,9 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
-from mono_anatomy import HARNESS_SUFFIX, Codemap
+from mono_anatomy import Codemap, category, parse
 
-SUB_CATEGORIES = {
-    ('mono', 'ic-inline'): 'mono:inline-stubs',
-    ('mono', 'ic-copy'): 'mono:copy-calls',
-    ('mono', 'ic-chain'): 'mono:chain-calls',
-    ('mono', 'mono-exits'): 'mono:exits',
-    ('mono', None): 'mono:ops',
-    ('baseline', 'ic-chain'): 'baseline:chain-calls',
-    ('baseline', None): 'baseline:ops',
-    ('trampolines', 'mono-exit-trampolines'): 'mono-exit-trampolines',
-    ('trampolines', None): 'trampolines',
-    ('stub', None): 'ic-stubs',
-    ('blinterp', None): 'blinterp',
-}
 TOP_SYMBOLS = 40
-
-
-def category(codemap, ip, dso, sym):
-    found = codemap.lookup(ip)
-    if found:
-        top, name, sub, _ = found
-        if HARNESS_SUFFIX in name:
-            return 'harness'
-        if top == 'code':
-            return f'jit:{name}'
-        return SUB_CATEGORIES.get((top, sub), SUB_CATEGORIES.get((top, None), top))
-    library = Path(dso).name if dso else '?'
-    if library == 'libxul.so':
-        return f'native:libxul.so:{libxul_part(sym)}'
-    return f'native:{library}'
-
-
-def libxul_part(sym):
-    if '_Binding::' in sym:
-        return 'dom-bindings'
-    if 'js::gc::' in sym or 'js::Nursery' in sym or 'js::GCMarker' in sym or \
-            'TenuringTracer' in sym or 'MarkingTracer' in sym:
-        return 'js-gc'
-    if sym.startswith(('js::', 'JS::', 'JS_', 'JSObject', 'JSScript', 'JSString',
-                       'JSFunction', 'JSContext', 'JSRuntime', 'bool js::', 'void js::',
-                       'static js::')) or ' js::' in sym[:40]:
-        return 'js'
-    return 'other'
-
-
-def parse(line):
-    """(pid, tid, ns, period, event, ip, sym, dso) of a perf script line."""
-    head, _, rest = line.partition(':')
-    pid, tid = head.split()[0].split('/')
-    fields = rest.split(None, 3)
-    seconds, _, fraction = head.split()[1].partition('.')
-    ns = int(seconds) * 1000000000 + int(fraction.ljust(9, '0')[:9])
-    period = int(fields[0])
-    event = fields[1].rstrip(':').removesuffix(':u')
-    ip = int(fields[2], 16)
-    symdso = fields[3] if len(fields) > 3 else ''
-    sym, _, dso = symdso.rpartition(' (')
-    return int(pid), int(tid), ns, period, event, ip, sym, dso.rstrip(')\n')
 
 
 def perf_categories(data, stats):
