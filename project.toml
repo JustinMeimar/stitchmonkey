@@ -1,0 +1,3 @@
+name = "stitchmonkey"
+description = "StitchMonkey: monomorphic Baseline code with fused inline stubs"
+artifact_dir = "oopsla-2027/artifacts"

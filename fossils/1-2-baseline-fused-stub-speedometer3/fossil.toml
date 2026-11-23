@@ -1,0 +1,13 @@
+name = "1-2-baseline-fused-stub-speedometer3"
+description = "Speedometer 3 with Ion off, under the Baseline tiers alone, with and without monomorphic Baseline code that fuses stubs making no calls inline, each with JIT hints on and off."
+default_iterations = 5
+allow_failure = false
+
+[variants]
+default = "record.py"
+monomorphic-fused-stubs = "record.py"
+default-no-hints = "record.py"
+monomorphic-fused-stubs-no-hints = "record.py"
+
+[analyses]
+speedometer3 = "analyze.py"

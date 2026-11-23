@@ -1,0 +1,18 @@
+name = "1-4-baseline-fused-stub-sp3-anatomy"
+description = "Speedometer 3 with Ion off and JIT hints off, with and without monomorphic Baseline code that fuses stubs making no calls inline, instrumented: monomorphic compiles, exits and IC attaches, Baseline code bytes and IC runs, and perf samples of cycles, instructions, L1i and iTLB misses by code range."
+default_iterations = 3
+allow_failure = false
+
+[variants]
+default-counted = "record.py"
+monomorphic-fused-stubs-counted = "record.py"
+default-perf = "record.py"
+monomorphic-fused-stubs-perf = "record.py"
+
+[analyses]
+speedometer3 = "speedometer3.py"
+lifecycle = "lifecycle.py"
+codesize = "codesize.py"
+guards = "guards.py"
+elision = "elision.py"
+perf = "perf.py"
