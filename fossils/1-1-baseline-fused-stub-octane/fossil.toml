@@ -2,6 +2,7 @@ name = "1-1-baseline-fused-stub-octane"
 description = "All Octane benchmarks in the shell with Ion off, under the Baseline tiers alone, with and without monomorphic Baseline code that fuses stubs making no calls inline, each with JIT hints on and off."
 default_iterations = 5
 allow_failure = false
+perf-sensitive = true
 
 [variants]
 default = "record.py"
