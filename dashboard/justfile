@@ -1,0 +1,13 @@
+# The StitchMonkey dashboard: fossil records in, one page out.
+
+# Serve the dashboard on localhost, re-syncing when records or sources change.
+serve port="8077":
+    python3 serve.py {{port}}
+
+# Read the fossil records into the dashboard's data (analyses are cached).
+sync:
+    python3 build.py sync
+
+# Sync, then write the standalone index.html.
+export:
+    python3 build.py export

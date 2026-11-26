@@ -1,0 +1,34 @@
+# Overrides for the Firefox versions the dashboard shows, by the commit and
+# branch the runs were taken from. Every version with runs is shown, described
+# by its commit's subject; an entry here can give it a description instead, or
+# leave it out with `hide = true`.
+
+[[version]]
+commit = "b1bb7f448117"
+branch = "mono-baseline"
+description = "Monomorphic Baseline code: stubs making no calls inline, copies called otherwise, failed guards continue in the Baseline Interpreter."
+
+[[version]]
+commit = "746a81df63e3"
+branch = "super-stubs-effect-model"
+description = "Known types for stack values, inline stub inputs, and locals, arguments and this within blocks, so inline stubs skip type guards."
+
+[[version]]
+commit = "3cf8381657da"
+branch = "super-stubs-effect-model"
+description = "Cheaper inline stub emission: exit vectors reserved per compile, operands recorded only for ops with an IC, inline stubs compiled from their stub info and data instead of a CacheIR clone."
+
+[[version]]
+commit = "99e8795800cc"
+branch = "super-stubs-mixed-morphism"
+description = "Mixed sites: scripts with any monomorphic IC compile monomorphic; polymorphic ICs call their IC chain instead of keeping the whole script out."
+
+[[version]]
+commit = "507a209be0a9"
+branch = "super-stubs-stencils"
+description = "Inline stubs copied from runtime-wide templates with holes for their stub fields; inline stub exits through a shared trampoline and a per-script exit table instead of exit code of their own."
+
+[[version]]
+commit = "5c9bf3488f29"
+branch = "super-stubs-stencils"
+description = "Only scripts whose ICs are all monomorphic compile as monomorphic Baseline code, unless the mixed option is on."

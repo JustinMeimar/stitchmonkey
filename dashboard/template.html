@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>StitchMonkey Performance Dashboard</title>
+<style>/*FONTS*/</style>
+<style>
+/* Layout: one column lab sheet; header + summary strip, then a diverging bar list that doubles as the table. */
+:root {
+  --bg: #f6f7f8; --panel: #ffffff; --fg: #1b1f24; --muted: #5d6670; --rule: #dde1e6;
+  --accent: #2f5fa8; --gain: #1f7a4d; --gain-soft: #cfe8da; --loss: #b8452e; --loss-soft: #f3d6cf;
+  --whisker: #1b1f24;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light; box-sizing: border-box;
+}
+*, *::before, *::after { box-sizing: inherit; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111418; --panel: #181c21; --fg: #e4e8ec; --muted: #98a2ad; --rule: #2a3038;
+  --accent: #7ea6e6; --gain: #5cc48f; --gain-soft: #1d3a2b; --loss: #e57c62; --loss-soft: #43241d;
+  --whisker: #e4e8ec; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111418; --panel: #181c21; --fg: #e4e8ec; --muted: #98a2ad; --rule: #2a3038;
+  --accent: #7ea6e6; --gain: #5cc48f; --gain-soft: #1d3a2b; --loss: #e57c62; --loss-soft: #43241d;
+  --whisker: #e4e8ec; color-scheme: dark }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px; line-height: 1.5; }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: max(28px, env(safe-area-inset-top, 0px)) max(48px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 20px; }
+header { display: grid; gap: 16px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 17px; line-height: 1.2; margin: 0; }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 72ch; }
+.controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.controls label { display: grid; gap: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); min-width: 0; }
+.controls .vs { align-self: end; padding-bottom: 9px; color: var(--muted); font-family: var(--display); font-size: 15px; }
+select { font: 500 15px var(--body); color: var(--fg); background: var(--panel); border: 1px solid var(--rule);
+  border-radius: 6px; padding: 7px 30px 7px 10px; cursor: pointer; max-width: 100%; }
+select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#compare.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.vers { display: grid; gap: 4px; margin: 0; }
+.ver { margin: 0; color: var(--muted); font-size: 13px; max-width: 85ch; }
+.ver code { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-right: 8px; }
+.ver b { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--accent); margin-right: 6px; }
+.summary { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.srow { display: grid; grid-template-columns: var(--cols); gap: 1px; }
+.tag { background: var(--panel); padding: 12px; display: grid; align-content: center; gap: 2px; }
+.tag b { font-family: var(--display); font-weight: 600; font-size: 16px; color: var(--accent); line-height: 1.2; }
+.tag code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.srow.delta > * { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.stat { background: var(--panel); padding: 14px 16px; display: grid; align-content: start; gap: 2px; min-width: 0; }
+.stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.stat .v { font-family: var(--mono); font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat .v.sm { font-size: 17px; line-height: 1.6; }
+.srow:has(.tag) .stat { padding-block: 10px; } .srow:has(.tag) .stat .v { font-size: 19px; }
+.stat .d { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gain { color: var(--gain); } .loss { color: var(--loss); }
+.meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.meta code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: -8px; }
+.toolbar p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--panel); }
+.seg button { font: 500 13px var(--body); color: var(--muted); background: none; border: 0; padding: 5px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chart { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 0 12px; overflow-x: auto; }
+.row { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(220px, 3fr) 72px 140px 140px; align-items: center;
+  gap: 12px; padding: 3px 16px; min-width: 760px; }
+.row:not(.head):hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.head { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-block: 6px 8px;
+  border-bottom: 1px solid var(--rule); margin-bottom: 4px; }
+.head .num { font-family: var(--body); font-size: 11px; white-space: normal; line-height: 1.25; }
+.name { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { font-family: var(--mono); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.num .sd { color: var(--muted); font-size: 11px; }
+.track { position: relative; height: 18px; }
+.track .grid { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--rule); }
+.track .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.bar { position: absolute; top: 3px; height: 12px; border-radius: 2px; }
+.bar.g { background: var(--gain-soft); border: 1px solid var(--gain); }
+.bar.l { background: var(--loss-soft); border: 1px solid var(--loss); }
+.whisk { position: absolute; top: 8px; height: 1px; background: var(--whisker); opacity: .55; }
+.whisk::before, .whisk::after { content: ""; position: absolute; top: -3px; width: 1px; height: 7px; background: var(--whisker); }
+.whisk::before { left: 0; } .whisk::after { right: 0; }
+.axis { position: relative; height: 14px; }
+.axis span { position: absolute; transform: translateX(-50%); font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.missing { font-size: 12px; color: var(--muted); padding: 8px 16px 0; margin: 0; }
+.chart.pick .row:not(.head) { cursor: pointer; }
+.row.sel, .row.sel:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.anat { display: grid; gap: 16px; }
+.anat + .anat { border-top: 1px solid var(--rule); padding-top: 24px; margin-top: 4px; }
+.absent { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px dashed var(--rule); border-radius: 8px; color: var(--muted); font-size: 13px; }
+.ver.src { font-size: 12px; margin-top: -2px; }
+.ver.src code { color: var(--fg); margin-right: 4px; }
+.ver.src .none { padding: 0; display: inline; font-size: 12px; }
+.anat .toolbar { margin-bottom: -4px; }
+.anat .toolbar p { max-width: 80ch; }
+.key { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 12px; color: var(--muted); }
+.key i { display: inline-block; width: 14px; height: 5px; border-radius: 1px; }
+.key .t, .pbar .t { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.key .n, .pbar .n { background: var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 0; min-width: 0; }
+.card header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 0 14px 8px; }
+.card h3 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0; }
+.card .seg button { padding: 3px 9px; font-size: 12px; }
+.prow { display: grid; grid-template-columns: minmax(110px, 1.3fr) minmax(50px, 1fr) 72px 100px 56px; gap: 10px; align-items: center; padding: 2px 14px; }
+.prow:not(.phead):hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.prow .name { font-family: var(--body); font-size: 12.5px; }
+.prow.phead { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin-bottom: 2px; }
+.prow.phead .num { font-family: var(--body); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+#anatTiles .stat .v { font-size: 19px; }
+.prow.tot .name, .prow.tot .num { font-weight: 500; }
+.prow.tot { border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-bottom: 2px; }
+.prow .num.flat { color: var(--muted); }
+.glabel { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 8px 14px 2px; }
+.pbar { display: grid; gap: 2px; }
+.pbar i { display: block; height: 5px; border-radius: 0 2px 2px 0; }
+.none { font-size: 12.5px; color: var(--muted); padding: 4px 14px; margin: 0; }
+@media (max-width: 560px) { .prow { grid-template-columns: minmax(0, 1fr) 62px 62px 52px; gap: 8px; } .pbar { display: none; } .prow.phead > :nth-child(2) { display: none; } }
+@media (max-width: 720px) { .srow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tag { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; padding: 8px 16px; }
+  .srow > .stat:last-child:nth-child(odd of .stat) { grid-column: 1 / -1; } }
+@media (max-width: 520px) { h1 { font-size: 23px; } .stat .v { font-size: 19px; } .controls { display: grid; grid-template-columns: 1fr; } .controls .vs { display: none; } select { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>StitchMonkey Performance Dashboard</h1>
+      <p class="sub">Ion off, JIT hints off. Default is Baseline with IC chains.</p>
+    </div>
+    <div class="controls">
+      <label for="suite">Benchmark
+        <select id="suite">
+          <option value="octane">Octane (shell)</option>
+          <option value="js3">JetStream 3 (browser)</option>
+          <option value="sp3">Speedometer 3 (browser)</option>
+        </select>
+      </label>
+      <label for="version">Version
+        <select id="version"></select>
+      </label>
+      <span class="vs" aria-hidden="true">vs</span>
+      <label for="compare">Compare to
+        <select id="compare"></select>
+      </label>
+    </div>
+  </header>
+  <div class="vers" id="vers"></div>
+  <section class="anat" id="scores" aria-labelledby="chartTitle">
+    <div class="toolbar">
+      <div>
+        <h2 id="chartTitle"></h2>
+        <p id="chartSub"></p>
+      </div>
+      <div class="seg" role="group" aria-label="Sort" id="sortSeg">
+        <button type="button" data-sort="delta">By change</button>
+        <button type="button" data-sort="name">By name</button>
+      </div>
+    </div>
+    <p class="absent" id="scoresNone" hidden></p>
+    <section class="summary" id="summary"></section>
+    <div class="meta" id="meta"></div>
+    <div class="chart" id="chart" role="table" aria-label="Per-benchmark results"></div>
+  </section>
+  <section class="anat" id="anat" aria-labelledby="anatTitle">
+    <div class="toolbar">
+      <div>
+        <h2 id="anatTitle"></h2>
+        <p id="anatSub"></p>
+      </div>
+      <div class="controls"><label for="anatWorkload">Workload <select id="anatWorkload"></select></label></div>
+    </div>
+    <div id="anatKey"></div>
+    <section class="summary" id="anatTiles"></section>
+    <div class="cards" id="anatCards"></div>
+  </section>
+</div>
+<script>
+const DATA = /*DATA*/;
+const LABEL = { octane: "Octane", js3: "JetStream 3", sp3: "Speedometer 3" };
+const WHERE = { octane: "release shell", js3: "release browser, headless", sp3: "release browser, headless" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const fmt = v => v >= 1000 ? v.toFixed(0) : v >= 100 ? v.toFixed(1) : v >= 10 ? v.toFixed(2) : v.toFixed(3);
+const pct = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "%";
+const has = v => v ? [v.scores && "scores", v.anatomy && "profile"].filter(Boolean).join(" + ") : "";
+const short = v => `${v.branch} ${v.commit.slice(0, 8)} · ${has(v)}${v.scores ? "" : " only"}`;
+let sort = "delta";
+
+// Change of `now` over `then`, both [mean, sd], as a percentage with one sd of the ratio.
+function ratio(then, now, lower) {
+  const [tm, ts] = then, [nm, ns] = now;
+  const d = (lower ? tm / nm : nm / tm) - 1;
+  const err = (1 + d) * Math.hypot(ts / tm, ns / nm);
+  return { d: d * 100, e: err * 100 };
+}
+function niceMax(v) { for (const s of [5, 10, 20, 25, 40, 50, 75, 100, 150, 200]) if (v <= s) return s; return Math.ceil(v / 100) * 100; }
+function stepFor(m) { return m <= 10 ? 2.5 : m <= 25 ? 5 : m <= 50 ? 10 : m <= 100 ? 25 : 50; }
+const byCommit = (suite, c) => suite.versions.find(v => v.commit === c);
+
+function fillVersions(want = {}) {
+  const vs = DATA[$("suite").value].versions;
+  const keep = (c, fallback) => vs.some(v => v.commit === c) ? c : fallback;
+  const a = keep(want.v ?? $("version").value, vs[0].commit);
+  $("version").innerHTML = vs.map((v, i) => `<option value="${v.commit}">${short(v)}${i === 0 ? " (latest)" : ""}</option>`).join("");
+  $("version").value = a;
+  fillCompare(keep(want.vs ?? $("compare").value, ""));
+}
+function fillCompare(b) {
+  const vs = DATA[$("suite").value].versions, a = $("version").value;
+  $("compare").innerHTML = `<option value="">None</option>`
+    + vs.filter(v => v.commit !== a).map(v => `<option value="${v.commit}">${short(v)}</option>`).join("");
+  $("compare").value = b && b !== a ? b : "";
+}
+
+function saveState(key) {
+  const p = new URLSearchParams({ suite: key, v: $("version").value });
+  if ($("compare").value) p.set("vs", $("compare").value);
+  if (sort !== "delta") p.set("sort", sort);
+  if (selected) p.set("w", selected);
+  if (perfEvent !== "cycles") p.set("ev", perfEvent);
+  history.replaceState(null, "", "#" + p);
+  try { localStorage.setItem("suite", key); localStorage.setItem("sort", sort); } catch {}
+}
+
+// Where each part of a version came from: scores from plain runs, the profile from instrumented ones.
+function sources(key, v) {
+  const s = v.scores, a = v.anatomy;
+  return `Scores: ${s ? `<code>${esc(s.fossil)}</code>plain, n = ${s.n}, run ${s.date}` : `<span class="none">none (no plain runs in <code>${esc(DATA[key].fossil)}</code>)</span>`}`
+    + ` · Profile: ${a ? `<code>${esc(a.fossil)}</code>instrumented perf, n = ${a.n}, run ${a.date}` : `<span class="none">none${DATA[key].anatomy ? ` (no runs in <code>${esc(DATA[key].anatomy)}</code>)` : ""}</span>`}`;
+}
+
+function render() {
+  const key = $("suite").value;
+  const A = byCommit(DATA[key], $("version").value), B = byCommit(DATA[key], $("compare").value);
+  $("compare").classList.toggle("on", !!B);
+  $("version").title = A.description;
+  $("compare").title = B ? B.description : "";
+  document.querySelectorAll("#sortSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sort === sort));
+  saveState(key);
+  $("vers").innerHTML = (B ? [["A", A], ["B", B]] : [["", A]]).map(([tag, v]) =>
+    `<p class="ver">${tag ? `<b>${tag}</b>` : ""}<code>${esc(v.commit)}</code>${esc(v.description)}</p>`
+    + `<p class="ver src">${sources(key, v)}</p>`).join("");
+  renderScores(key, A, B);
+  renderAnatomy(key, A, B);
+}
+
+function renderScores(key, A, B) {
+  const suite = DATA[key], lower = suite.lower, unit = lower ? "ms" : "score";
+  const a = A.scores, b = B?.scores;
+  $("scoresNone").hidden = !!a;
+  for (const id of ["summary", "meta", "chart", "sortSeg"]) $(id).hidden = !a;
+  $("chartTitle").textContent = "Scores";
+  if (!a) {
+    $("chartSub").textContent = "";
+    $("scoresNone").innerHTML = `No plain runs of this build in <code>${esc(suite.fossil)}</code>, so no scores. Instrumented runs are not used for scores.`;
+    return;
+  }
+  // Each row: `then` and `now` are the two sides of the bar, one [mean, sd] each.
+  let rows, missing = [];
+  const tile = (k, v, d, cls = "", t = "") => ({ k, v, d, cls, t });
+  const tone = d => d >= 0 ? "gain" : "loss";
+  // One version's own mono-vs-default tiles; diff mode shows these once per version.
+  function versionTiles(v) {
+    const sc = ratio(v.summary.base, v.summary.mono, false);
+    const tiles = [
+      tile("Default", fmt(v.summary.base[0]), "± " + fmt(v.summary.base[1]), "", "Score, higher is better"),
+      tile("StitchMonkey", fmt(v.summary.mono[0]), "± " + fmt(v.summary.mono[1]), "", "Score, higher is better"),
+      tile("Speedup", pct(sc.d), "± " + sc.e.toFixed(1) + " pts", tone(sc.d), "StitchMonkey score over default score"),
+    ];
+    if (v.total) {
+      const t = ratio(v.total.base, v.total.mono, true);
+      tiles.push(tile("Total ms", fmt(v.total.base[0]) + " → " + fmt(v.total.mono[0]), pct(t.d), "sm " + tone(t.d), "Default → StitchMonkey"));
+    }
+    const better = v.rows.filter(r => ratio(r.base, r.mono, lower).d > 0).length;
+    tiles.push(tile("Faster", better + " / " + v.rows.length, "", "", "Sub-benchmarks where StitchMonkey's mean beats default's"));
+    return tiles;
+  }
+  let srows;
+  if (!b) {
+    rows = a.rows.map(r => ({ name: r.name, then: r.base, now: r.mono }));
+    srows = [{ tiles: versionTiles(a) }];
+  } else {
+    const old = new Map(b.rows.map(r => [r.name, r]));
+    rows = a.rows.filter(r => old.has(r.name)).map(r => ({ name: r.name, then: old.get(r.name).mono, now: r.mono }));
+    missing = [...a.rows.filter(r => !old.has(r.name)).map(r => r.name + " (A only)"),
+               ...b.rows.filter(r => !a.rows.some(x => x.name === r.name)).map(r => r.name + " (B only)")];
+    // The A-vs-B row lines up under the columns it compares.
+    const drift = ratio(b.summary.base, a.summary.base, false);
+    const sc = ratio(b.summary.mono, a.summary.mono, false);
+    const gA = ratio(a.summary.base, a.summary.mono, false), gB = ratio(b.summary.base, b.summary.mono, false);
+    const delta = [
+      tile("Default drift", pct(drift.d), "± " + drift.e.toFixed(1) + " pts", "", "Default across the two runs, i.e. machine or rebase noise. StitchMonkey changes within it are not real."),
+      tile("StitchMonkey", pct(sc.d), "± " + sc.e.toFixed(1) + " pts", tone(sc.d), "StitchMonkey score at A over B"),
+      tile("Speedup", (gA.d >= gB.d ? "+" : "−") + Math.abs(gA.d - gB.d).toFixed(1) + " pts", "± " + Math.hypot(gA.e, gB.e).toFixed(1) + " pts", tone(gA.d - gB.d), "Change in StitchMonkey's speedup over default"),
+    ];
+    if (a.total && b.total) {
+      const t = ratio(b.total.mono, a.total.mono, true);
+      delta.push(tile("Total ms", pct(t.d), fmt(b.total.mono[0]) + " → " + fmt(a.total.mono[0]), tone(t.d), "StitchMonkey total time, B → A"));
+    }
+    rows = rows.map(r => ({ ...r, ...ratio(r.then, r.now, lower) }));
+    delta.push(tile("Faster", rows.filter(r => r.d > 0).length + " / " + rows.length, "", "", "Sub-benchmarks where StitchMonkey at A beats B"));
+    srows = [
+      { tag: "A", sub: A.commit.slice(0, 8), tiles: versionTiles(a) },
+      { tag: "B", sub: B.commit.slice(0, 8), tiles: versionTiles(b) },
+      { tag: "A vs B", sub: "", tiles: delta, cls: "delta" },
+    ];
+  }
+  if (!b) rows = rows.map(r => ({ ...r, ...ratio(r.then, r.now, lower) }));
+  const ncols = Math.max(...srows.map(s => s.tiles.length));
+  $("summary").style.setProperty("--cols", (b ? "84px " : "") + `repeat(${ncols}, minmax(0, 1fr))`);
+  $("summary").innerHTML = srows.map(s => `<div class="srow ${s.cls || ""}">`
+    + (s.tag ? `<div class="tag"><b>${s.tag}</b><code>${s.sub}</code></div>` : "")
+    + s.tiles.map(x => `<div class="stat"${x.t ? ` title="${esc(x.t)}"` : ""}><span class="k">${x.k}</span><span class="v ${x.cls}">${x.v}</span><span class="d">${x.d}</span></div>`).join("")
+    + `</div>`).join("");
+
+  $("meta").innerHTML = `<span>${LABEL[key]}, ${WHERE[key]}</span><span title="${esc(a.records.base)}\n${esc(a.records.mono)}">variants <code>${esc(a.variants.base)}</code> vs <code>${esc(a.variants.mono)}</code></span>`;
+  $("chartSub").textContent = (b ? "StitchMonkey, A vs B. Right of zero: A is faster."
+    : "StitchMonkey vs default. Right of zero: StitchMonkey is faster.")
+    + (B && !b ? " B has no plain runs, so this is A alone." : "");
+
+  if (sort === "name") rows.sort((x, y) => x.name.localeCompare(y.name));
+  else rows.sort((x, y) => y.d - x.d);
+  const span = niceMax(Math.max(...rows.map(r => Math.abs(r.d) + r.e)));
+  const step = stepFor(span);
+  const x = v => 50 + (v / span) * 50;
+  const ticks = [];
+  for (let t = -span; t <= span + 1e-9; t += step) ticks.push(t);
+  const grid = ticks.filter(t => t !== 0).map(t => `<i class="grid" style="left:${x(t)}%"></i>`).join("") + `<i class="zero" style="left:50%"></i>`;
+  const [thenLabel, nowLabel] = b ? ["B", "A"] : ["Default", "StitchMonkey"];
+  const how = (lower ? "Speedup: first time over second, minus one." : "Score ratio minus one.")
+    + " Whiskers: one standard deviation of the ratio.";
+  let html = `<div class="row head" role="row"><span role="columnheader">${lower ? "Workload" : "Benchmark"}</span><div class="axis" role="columnheader" aria-label="Change">${ticks.map(t => `<span style="left:${x(t)}%">${t > 0 ? "+" : ""}${+t.toFixed(1)}%</span>`).join("")}</div><span class="num" role="columnheader" title="${how}">Change</span><span class="num" role="columnheader">${thenLabel} ${unit}</span><span class="num" role="columnheader">${nowLabel} ${unit}</span></div>`;
+  for (const r of rows) {
+    const lo = Math.min(x(0), x(r.d)), w = Math.abs(x(r.d) - x(0));
+    const el = Math.max(0, x(r.d - r.e)), er = Math.min(100, x(r.d + r.e));
+    const sel = r.name === selected;
+    html += `<div class="row${sel ? " sel" : ""}" role="row" tabindex="0" data-name="${esc(r.name)}" aria-selected="${sel}" title="${esc(r.name)}: ${pct(r.d)} ± ${r.e.toFixed(1)}">
+      <span class="name" role="cell">${esc(r.name)}</span>
+      <div class="track" role="cell">${grid}<i class="bar ${r.d >= 0 ? "g" : "l"}" style="left:${lo}%;width:${w}%"></i><i class="whisk" style="left:${el}%;width:${er - el}%"></i></div>
+      <span class="num ${r.d >= 0 ? "gain" : "loss"}" role="cell">${pct(r.d)}</span>
+      <span class="num" role="cell">${fmt(r.then[0])} <span class="sd">±${(r.then[1] / r.then[0] * 100).toFixed(1)}%</span></span>
+      <span class="num" role="cell">${fmt(r.now[0])} <span class="sd">±${(r.now[1] / r.now[0] * 100).toFixed(1)}%</span></span>
+    </div>`;
+  }
+  if (missing.length) html += `<p class="missing">Not in both versions: ${missing.map(esc).join(", ")}</p>`;
+  $("chart").innerHTML = html;
+}
+
+const PIECES = [["inline-stubs", "Inline stubs"], ["exits", "Out-of-line exits"], ["copy-calls", "Stub copy calls"],
+  ["chain-calls", "IC chain calls"], ["other", "Other ops"]];
+const BYTES = [...PIECES, ["ic-stubs", "IC stub code"]];
+const NS = [...PIECES.map(([k, l]) => [k, k === "other" ? "Other codegen" : l]), ["link", "Link"]];
+const RANGES = [
+  ["JIT code"], ["mono:inline-stubs", "Mono inline stubs"], ["mono:exits", "Mono exits"], ["mono:copy-calls", "Mono stub copy calls"],
+  ["mono:chain-calls", "Mono IC chain calls"], ["mono:ops", "Mono other ops"], ["baseline:chain-calls", "Baseline IC chain calls"],
+  ["baseline:ops", "Baseline other ops"], ["ic-stubs", "IC stubs"], ["blinterp", "Baseline Interpreter"],
+  ["trampolines", "Trampolines"], ["jit-other", "Other JIT code"],
+  ["Native code"], ["js", "JS engine"], ["js-gc", "GC"], ["dom-bindings", "DOM bindings"], ["libxul-other", "Other libxul"],
+  ["native-other", "Other libraries"],
+];
+const EVENTS = [["cycles", "Cycles"], ["instructions", "Instructions"], ["l1i-misses", "L1i misses"],
+  ["itlb-l2-hits", "iTLB L2 hits"], ["itlb-l2-misses", "iTLB L2 misses"]];
+const WHYS = [["off", "Monomorphic code off"], ["mono", "Monomorphic"], ["not-mono", "Not monomorphic"], ["failed", "After an exit"], ["async", "Async"], ["generator", "Generator"]];
+let selected = null, perfEvent = "cycles";
+
+const si = (v, unit = "") => {
+  const a = Math.abs(v);
+  const [d, s] = a >= 1e9 ? [1e9, " G"] : a >= 1e6 ? [1e6, " M"] : a >= 1e3 ? [1e3, " K"] : [1, unit ? " " : ""];
+  const x = v / d;
+  return (Math.abs(x) >= 100 || d === 1 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2)) + s + unit;
+};
+const ms = v => (v / 1e6 >= 100 ? (v / 1e6).toFixed(0) : (v / 1e6).toFixed(1)) + " ms";
+const m0 = x => x ? x[0] : 0;
+const change = (t, n) => t > 0 ? pct((n / t - 1) * 100) : n > 0 ? "new" : "–";
+
+// One card: rows of [key, label] (or [group label]) over two maps of [mean, sd], then and now.
+function card(title, rows, then, now, show, head = "") {
+  if (!then || !now) return `<div class="card"><header><h3>${title}</h3>${head}</header><p class="none">Not recorded in these launches.</p></div>`;
+  const keys = rows.filter(r => r.length > 1).map(r => r[0]);
+  const tot = m => keys.reduce((s, k) => s + m0(m[k]), 0);
+  const max = Math.max(...keys.map(k => Math.max(m0(then[k]), m0(now[k]))), 1);
+  const line = (label, t, n, cls = "", tip = "") => `<div class="prow ${cls}" title="${esc(tip || label)}">
+    <span class="name">${esc(label)}</span>
+    <div class="pbar" aria-hidden="true">${cls === "tot" ? "" : `<i class="t" style="width:${t / max * 100}%"></i><i class="n" style="width:${n / max * 100}%"></i>`}</div>
+    <span class="num">${show(t)}</span><span class="num">${show(n)}</span>
+    <span class="num ${cls === "tot" && t > 0 ? (n <= t ? "gain" : "loss") : "flat"}">${change(t, n)}</span></div>`;
+  let html = `<div class="card"><header><h3>${title}</h3>${head}</header>`
+    + `<div class="prow phead"><span>Part</span><span></span><span class="num">${anatLabels[0]}</span><span class="num">${anatLabels[1]}</span><span class="num">Change</span></div>`
+    + line("Total", tot(then), tot(now), "tot");
+  for (const r of rows) {
+    if (r.length === 1) { html += `<div class="glabel">${esc(r[0])}</div>`; continue; }
+    const [k, label] = r, t = then[k], n = now[k];
+    if (!m0(t) && !m0(n)) continue;
+    const sd = x => x && x[0] ? ` ± ${(x[1] / x[0] * 100).toFixed(1)}%` : "";
+    html += line(label, m0(t), m0(n), "", `${label}: ${show(m0(t))}${sd(t)} → ${show(m0(n))}${sd(n)}`);
+  }
+  return html + `</div>`;
+}
+let anatLabels = ["Default", "StitchMonkey"];
+
+// The profile: the whole run, or the selected workload, from the version's instrumented runs.
+// Then and now: default vs StitchMonkey of one version, or StitchMonkey at B vs at A.
+function renderAnatomy(key, A, B) {
+  let then, now, how;
+  if (B?.anatomy && A.anatomy) { then = B.anatomy.mono; now = A.anatomy.mono; anatLabels = ["B", "A"]; how = "StitchMonkey at B → A"; }
+  else if (A.anatomy) { then = A.anatomy.base; now = A.anatomy.mono; anatLabels = ["Default", "StitchMonkey"]; how = B ? "B has no profile, so this is A's default → StitchMonkey" : "Default → StitchMonkey"; }
+  $("chart").classList.toggle("pick", !!then);
+  $("anatTitle").textContent = "Profile";
+  const names = then ? [...new Set([...Object.keys(then.workloads), ...Object.keys(now.workloads)])].sort() : [];
+  const name = names.includes(selected) ? selected : null;
+  $("anatWorkload").closest(".controls").hidden = !then;
+  $("anatWorkload").innerHTML = `<option value="">All workloads</option>` + names.map(n => `<option>${esc(n)}</option>`).join("");
+  $("anatWorkload").value = name ?? "";
+  if (!then) {
+    $("anatSub").innerHTML = DATA[key].anatomy
+      ? `No instrumented runs of this build in <code>${esc(DATA[key].anatomy)}</code>, so no profile.`
+      : `No profile recorded for ${LABEL[key]} yet.`;
+    $("anatKey").innerHTML = $("anatTiles").innerHTML = $("anatCards").innerHTML = "";
+    return;
+  }
+  const a = A.anatomy;
+  $("anatSub").textContent = `${how}, ${name ?? "all workloads"}. From the instrumented perf runs of ${a.fossil}, a different fossil than the scores, matched by build commit (n = ${a.n}, run ${a.date}). Instrumentation inflates native time, so read this for where time and bytes go, not for speed. Summed over each run`
+    + (name ? "; a workload counts from the first IC attach or Baseline compile in its scripts until the next workload's, so its loading and teardown count too." : ".");
+  $("anatKey").innerHTML = `<span class="key"><i class="t"></i>${anatLabels[0]}</span><span class="key"><i class="n"></i>${anatLabels[1]}</span>`;
+  const T = name ? then.workloads[name] ?? {} : then.total, N = name ? now.workloads[name] ?? {} : now.total;
+  const p = (x, ev) => m0(x.perf?.[ev]?.total);
+  const per = (x, ev, by) => p(x, by) ? p(x, ev) / p(x, by) : 0;
+  const bytes = x => Object.values(x.code_bytes ?? {}).reduce((s, v) => s + v[0], 0);
+  const cns = x => Object.values(x.compile_ns ?? {}).reduce((s, v) => s + v[0], 0);
+  const tiles = [];
+  const tile = (k, t, n, show, lower, tip) => {
+    const tone = t > 0 ? ((lower ? n <= t : n >= t) ? "gain" : "loss") : "";
+    tiles.push(`<div class="stat" title="${esc(tip)}"><span class="k">${k}</span><span class="v">${show(n)}</span><span class="d"><span class="${tone}">${change(t, n)}</span> from ${show(t)}</span></div>`);
+  };
+  if (T.perf || N.perf) {
+    tile("Cycles", p(T, "cycles"), p(N, "cycles"), si, true, "User-space cycles of the benchmark's main thread");
+    tile("IPC", per(T, "instructions", "cycles"), per(N, "instructions", "cycles"), v => v.toFixed(2), false, "Instructions per cycle");
+    tile("L1i MPKI", 1e3 * per(T, "l1i-misses", "instructions"), 1e3 * per(N, "l1i-misses", "instructions"), v => v.toFixed(1), true, "L1 instruction cache misses per thousand instructions");
+    const itlb = x => 1e3 * (p(x, "itlb-l2-hits") + p(x, "itlb-l2-misses")) / (p(x, "instructions") || 1);
+    tile("iTLB MPKI", itlb(T), itlb(N), v => v.toFixed(2), true, "L1 iTLB misses (L2 TLB hits and misses) per thousand instructions");
+  }
+  tile("Code", bytes(T), bytes(N), v => si(v, "B"), true, "Baseline code compiled, and IC stub code attached");
+  if (T.compile_ns || N.compile_ns) tile("Compile", cns(T), cns(N), ms, true, "Baseline codegen and link time");
+  tile("Mono exits", m0(T.mono_exits), m0(N.mono_exits), v => v.toFixed(0), true, "Exits from monomorphic code");
+  $("anatTiles").style.setProperty("--cols", `repeat(${tiles.length}, minmax(0, 1fr))`);
+  $("anatTiles").innerHTML = `<div class="srow">${tiles.join("")}</div>`;
+  const seg = `<div class="seg" role="group" aria-label="Perf event">${EVENTS.map(([k, l]) =>
+    `<button type="button" data-event="${k}" aria-pressed="${k === perfEvent}">${l}</button>`).join("")}</div>`;
+  $("anatCards").innerHTML =
+    card(`${EVENTS.find(e => e[0] === perfEvent)[1]} by code`, RANGES, T.perf?.[perfEvent], N.perf?.[perfEvent], v => si(v), seg)
+    + card("Baseline code bytes", BYTES, T.code_bytes, N.code_bytes, v => si(v, "B"))
+    + card("Baseline compile time", NS, T.compile_ns, N.compile_ns, ms)
+    + card("Baseline compiles", WHYS, T.compiles, N.compiles, v => v.toFixed(0));
+  $("anatCards").querySelectorAll("[data-event]").forEach(b => b.addEventListener("click", () => { perfEvent = b.dataset.event; render(); }));
+}
+
+// State: URL hash (shareable) wins over localStorage. The old bare "#octane" hash still works.
+const hash = new URLSearchParams(location.hash.slice(1));
+const want = { v: hash.get("v"), vs: hash.get("vs") };
+try { const s = localStorage.getItem("suite"); if (s && DATA[s]) $("suite").value = s; const o = localStorage.getItem("sort"); if (o) sort = o; } catch {}
+const hashSuite = hash.get("suite") ?? location.hash.slice(1);
+if (DATA[hashSuite]) $("suite").value = hashSuite;
+if (hash.get("sort")) sort = hash.get("sort");
+if (sort !== "name") sort = "delta";
+selected = hash.get("w");
+if (EVENTS.some(e => e[0] === hash.get("ev"))) perfEvent = hash.get("ev");
+fillVersions({ v: want.v, vs: want.vs ?? "" });
+$("suite").addEventListener("change", () => { selected = null; fillVersions(); render(); });
+function pick(row) { if (row?.dataset.name && $("chart").classList.contains("pick")) { selected = selected === row.dataset.name ? null : row.dataset.name; render(); } }
+$("chart").addEventListener("click", e => pick(e.target.closest(".row")));
+$("chart").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e.target.closest(".row")); } });
+$("anatWorkload").addEventListener("change", e => { selected = e.target.value || null; render(); });
+$("version").addEventListener("change", () => { fillCompare($("compare").value); render(); });
+$("compare").addEventListener("change", render);
+document.querySelectorAll("#sortSeg button").forEach(b => b.addEventListener("click", () => { sort = b.dataset.sort; render(); }));
+render();
+</script>
+</body>
+</html>
