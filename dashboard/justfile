@@ -11,3 +11,23 @@ sync:
 # Sync, then write the standalone index.html.
 export:
     python3 build.py export
+
+
+remote := "justin@192.168.1.111"
+# One connection, so the key's passphrase is asked once per pull.
+ssh := "ssh -i ~/.ssh/buildmonkey -o IdentitiesOnly=yes -o ControlMaster=auto -o ControlPath=~/.ssh/cm-%C -o ControlPersist=60"
+
+# Pull buildmonkey's new records, and its analyses of them (its raw logs and perf data stay there).
+pull root="research/stitchmonkey":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Its analyses only match here when both checkouts run the same fossil scripts.
+    here=$(git rev-parse --short HEAD)
+    there=$({{ssh}} {{remote}} "git -C {{root}} rev-parse --short HEAD")
+    [[ $here == "$there" ]] || echo "warning: buildmonkey is at $there and this checkout at $here" >&2
+    rsync -a -m -e "{{ssh}}" --ignore-existing --out-format='pulled %n' \
+        --exclude='__pycache__/' --include='*/' --include='*/records/**' --exclude='*' \
+        {{remote}}:{{root}}/fossils/ ../fossils/
+    {{ssh}} {{remote}} "cd {{root}}/dashboard && python3 build.py sync" >/dev/null
+    rsync -a -e "{{ssh}}" --ignore-existing --exclude=data.json \
+        {{remote}}:.cache/stitchmonkey-dashboard/ ~/.cache/stitchmonkey-dashboard/

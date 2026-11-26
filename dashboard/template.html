@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>StitchMonkey Performance Dashboard</title>
+<title>StitchMonkey Dashboard</title>
 <style>/*FONTS*/</style>
 <style>
 /* Layout: one column lab sheet; header + summary strip, then a diverging bar list that doubles as the table. */
 :root {
   --bg: #f6f7f8; --panel: #ffffff; --fg: #1b1f24; --muted: #5d6670; --rule: #dde1e6;
   --accent: #2f5fa8; --gain: #1f7a4d; --gain-soft: #cfe8da; --loss: #b8452e; --loss-soft: #f3d6cf;
-  --whisker: #1b1f24;
+  --whisker: #1b1f24; --m-zen: #7048c0; --m-buildmonkey: #a3600a;
   --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
   --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -20,17 +20,17 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #111418; --panel: #181c21; --fg: #e4e8ec; --muted: #98a2ad; --rule: #2a3038;
   --accent: #7ea6e6; --gain: #5cc48f; --gain-soft: #1d3a2b; --loss: #e57c62; --loss-soft: #43241d;
-  --whisker: #e4e8ec; color-scheme: dark } }
+  --whisker: #e4e8ec; --m-zen: #b59cf2; --m-buildmonkey: #e3a64e; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #111418; --panel: #181c21; --fg: #e4e8ec; --muted: #98a2ad; --rule: #2a3038;
   --accent: #7ea6e6; --gain: #5cc48f; --gain-soft: #1d3a2b; --loss: #e57c62; --loss-soft: #43241d;
-  --whisker: #e4e8ec; color-scheme: dark }
+  --whisker: #e4e8ec; --m-zen: #b59cf2; --m-buildmonkey: #e3a64e; color-scheme: dark }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px; line-height: 1.5; }
 .wrap { max-width: 1040px; margin: 0 auto; padding-block: max(28px, env(safe-area-inset-top, 0px)) max(48px, env(safe-area-inset-bottom, 0px));
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   display: grid; gap: 20px; }
-header { display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 24px; }
 h1 { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 1.1; margin: 0; text-wrap: balance; }
 h2 { font-family: var(--display); font-weight: 600; font-size: 17px; line-height: 1.2; margin: 0; }
 .sub { color: var(--muted); margin: 6px 0 0; max-width: 72ch; }
@@ -40,16 +40,33 @@ h2 { font-family: var(--display); font-weight: 600; font-size: 17px; line-height
 select { font: 500 15px var(--body); color: var(--fg); background: var(--panel); border: 1px solid var(--rule);
   border-radius: 6px; padding: 7px 30px 7px 10px; cursor: pointer; max-width: 100%; }
 select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#compare.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.vers { display: grid; gap: 4px; margin: 0; }
-.ver { margin: 0; color: var(--muted); font-size: 13px; max-width: 85ch; }
-.ver code { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-right: 8px; }
-.ver b { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--accent); margin-right: 6px; }
+.seg.suites button { font-size: 14px; padding: 6px 14px; }
+.vpick { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.vpick > .vs { align-self: center; color: var(--muted); font-family: var(--display); font-size: 15px; }
+.vcard { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.vcard.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); box-shadow: inset 3px 0 0 var(--accent); }
+.vcard > label { display: flex; align-items: center; gap: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.vcard > label b { font-family: var(--mono); font-weight: 500; color: var(--accent); letter-spacing: 0; }
+.vrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.vrow select { flex: 0 1 auto; min-width: 0; font: 500 13.5px var(--mono); padding-block: 5px; text-overflow: ellipsis; }
+.vrow .mtag:empty { display: none; }
+.vinfo { display: grid; gap: 10px; font-size: 13px; min-width: 0; }
+.vinfo .desc { margin: 0; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vinfo .empty { margin: 0; color: var(--muted); }
+.parts { display: grid; grid-template-columns: repeat(3, max-content); gap: 2px 28px; margin: 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+.parts > div { display: grid; gap: 2px; cursor: default; }
+.parts dt { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.parts dd { margin: 0; font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.parts .off dd { color: var(--muted); }
+.mtag { --m: var(--muted); display: inline-block; font: 500 11px/1.5 var(--mono); padding: 0 7px; border-radius: 999px; white-space: nowrap; cursor: help;
+  color: var(--m); background: color-mix(in srgb, var(--m) 13%, transparent); border: 1px solid color-mix(in srgb, var(--m) 45%, transparent); }
+.mtag[data-m="zen"] { --m: var(--m-zen); } .mtag[data-m="buildmonkey"] { --m: var(--m-buildmonkey); }
 .summary { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
 .srow { display: grid; grid-template-columns: var(--cols); gap: 1px; }
 .tag { background: var(--panel); padding: 12px; display: grid; align-content: center; gap: 2px; }
 .tag b { font-family: var(--display); font-weight: 600; font-size: 16px; color: var(--accent); line-height: 1.2; }
 .tag code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tag .mtag { justify-self: start; font-size: 10px; padding: 0 5px; }
 .srow.delta > * { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
 .stat { background: var(--panel); padding: 14px 16px; display: grid; align-content: start; gap: 2px; min-width: 0; }
 .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -93,10 +110,8 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
 .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .anat { display: grid; gap: 16px; }
 .anat + .anat { border-top: 1px solid var(--rule); padding-top: 24px; margin-top: 4px; }
+.chartsub .note { color: var(--loss); }
 .absent { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px dashed var(--rule); border-radius: 8px; color: var(--muted); font-size: 13px; }
-.ver.src { font-size: 12px; margin-top: -2px; }
-.ver.src code { color: var(--fg); margin-right: 4px; }
-.ver.src .none { padding: 0; display: inline; font-size: 12px; }
 .anat .toolbar { margin-bottom: -4px; }
 .anat .toolbar p { max-width: 80ch; }
 .key { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 12px; color: var(--muted); }
@@ -125,39 +140,41 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
 @media (max-width: 720px) { .srow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tag { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; padding: 8px 16px; }
   .srow > .stat:last-child:nth-child(odd of .stat) { grid-column: 1 / -1; } }
-@media (max-width: 520px) { h1 { font-size: 23px; } .stat .v { font-size: 19px; } .controls { display: grid; grid-template-columns: 1fr; } .controls .vs { display: none; } select { width: 100%; } }
+@media (max-width: 640px) { .vpick { grid-template-columns: minmax(0, 1fr); } .vpick > .vs { display: none; } }
+@media (max-width: 520px) { h1 { font-size: 23px; } .stat .v { font-size: 19px; } .seg.suites { display: flex; width: 100%; } .seg.suites button { flex: 1; padding-inline: 6px; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1>StitchMonkey Performance Dashboard</h1>
-      <p class="sub">Ion off, JIT hints off. Default is Baseline with IC chains.</p>
+      <h1>StitchMonkey</h1>
+      <p class="sub" title="Default is Baseline with IC chains; StitchMonkey fuses monomorphic stubs into Baseline code.">Fused monomorphic stubs vs IC chains in Baseline. Ion off, JIT hints off.</p>
     </div>
-    <div class="controls">
-      <label for="suite">Benchmark
-        <select id="suite">
-          <option value="octane">Octane (shell)</option>
-          <option value="js3">JetStream 3 (browser)</option>
-          <option value="sp3">Speedometer 3 (browser)</option>
-        </select>
-      </label>
-      <label for="version">Version
-        <select id="version"></select>
-      </label>
-      <span class="vs" aria-hidden="true">vs</span>
-      <label for="compare">Compare to
-        <select id="compare"></select>
-      </label>
+    <div class="seg suites" role="group" aria-label="Benchmark" id="suiteSeg">
+      <button type="button" data-suite="octane" title="Octane, release shell">Octane</button>
+      <button type="button" data-suite="js3" title="JetStream 3, release browser, headless">JetStream 3</button>
+      <button type="button" data-suite="sp3" title="Speedometer 3, release browser, headless">Speedometer 3</button>
     </div>
   </header>
-  <div class="vers" id="vers"></div>
+  <div class="vpick">
+    <div class="vcard" id="cardA">
+      <label for="version">Version</label>
+      <div class="vrow"><select id="version"></select><span id="tagA"></span></div>
+      <div class="vinfo" id="infoA"></div>
+    </div>
+    <span class="vs" aria-hidden="true">vs</span>
+    <div class="vcard" id="cardB">
+      <label for="compare">Compare to</label>
+      <div class="vrow"><select id="compare"></select><span id="tagB"></span></div>
+      <div class="vinfo" id="infoB"></div>
+    </div>
+  </div>
   <section class="anat" id="scores" aria-labelledby="chartTitle">
     <div class="toolbar">
       <div>
         <h2 id="chartTitle"></h2>
-        <p id="chartSub"></p>
+        <p id="chartSub" class="chartsub"></p>
       </div>
       <div class="seg" role="group" aria-label="Sort" id="sortSeg">
         <button type="button" data-sort="delta">By change</button>
@@ -190,9 +207,17 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const fmt = v => v >= 1000 ? v.toFixed(0) : v >= 100 ? v.toFixed(1) : v >= 10 ? v.toFixed(2) : v.toFixed(3);
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "%";
-const has = v => v ? [v.scores && "scores", v.anatomy && "profile"].filter(Boolean).join(" + ") : "";
-const short = v => `${v.branch} ${v.commit.slice(0, 8)} · ${has(v)}${v.scores ? "" : " only"}`;
-let sort = "delta";
+const MACHINES = DATA.machines;
+const id = v => `${v.commit}@${v.machine}`;
+const day = d => new Date(d.replace(" ", "T")).toLocaleDateString("en", { month: "short", day: "numeric" });
+const option = v => `<option value="${esc(id(v))}">${esc(v.branch)} · ${v.commit.slice(0, 8)}</option>`;
+// The machine a version ran on, with its setup in the tooltip.
+function mtag(v) {
+  const m = MACHINES[v.machine] ?? { label: v.machine ?? "unknown machine", about: "" };
+  const setups = [...new Set([v.scores?.config, v.anatomy?.config].filter(Boolean))];
+  return `<span class="mtag" data-m="${esc(v.machine)}" title="${esc([m.label, m.about, ...setups].filter(Boolean).join("\n"))}">${esc(m.label)}</span>`;
+}
+let suiteKey = "octane", sort = "delta";
 
 // Change of `now` over `then`, both [mean, sd], as a percentage with one sd of the ratio.
 function ratio(then, now, lower) {
@@ -203,20 +228,26 @@ function ratio(then, now, lower) {
 }
 function niceMax(v) { for (const s of [5, 10, 20, 25, 40, 50, 75, 100, 150, 200]) if (v <= s) return s; return Math.ceil(v / 100) * 100; }
 function stepFor(m) { return m <= 10 ? 2.5 : m <= 25 ? 5 : m <= 50 ? 10 : m <= 100 ? 25 : 50; }
-const byCommit = (suite, c) => suite.versions.find(v => v.commit === c);
+const byId = (suite, i) => suite.versions.find(v => id(v) === i);
 
+// Options grouped by machine, newest first within each.
+function options(vs) {
+  const groups = [...new Set(vs.map(v => v.machine))];
+  return groups.map(m => `<optgroup label="${esc(MACHINES[m]?.label ?? m ?? "unknown")}">`
+    + vs.filter(v => v.machine === m).map(option).join("") + `</optgroup>`).join("");
+}
 function fillVersions(want = {}) {
-  const vs = DATA[$("suite").value].versions;
-  const keep = (c, fallback) => vs.some(v => v.commit === c) ? c : fallback;
-  const a = keep(want.v ?? $("version").value, vs[0].commit);
-  $("version").innerHTML = vs.map((v, i) => `<option value="${v.commit}">${short(v)}${i === 0 ? " (latest)" : ""}</option>`).join("");
-  $("version").value = a;
+  const vs = DATA[suiteKey].versions;
+  // A bare commit, from an older link, means that commit on any machine.
+  const find = i => vs.find(v => id(v) === i) ?? vs.find(v => v.commit === i);
+  const keep = (i, fallback) => find(i) ? id(find(i)) : fallback;
+  $("version").innerHTML = options(vs);
+  $("version").value = keep(want.v ?? $("version").value, id(vs[0]));
   fillCompare(keep(want.vs ?? $("compare").value, ""));
 }
 function fillCompare(b) {
-  const vs = DATA[$("suite").value].versions, a = $("version").value;
-  $("compare").innerHTML = `<option value="">None</option>`
-    + vs.filter(v => v.commit !== a).map(v => `<option value="${v.commit}">${short(v)}</option>`).join("");
+  const vs = DATA[suiteKey].versions, a = $("version").value;
+  $("compare").innerHTML = `<option value="">None</option>` + options(vs.filter(v => id(v) !== a));
   $("compare").value = b && b !== a ? b : "";
 }
 
@@ -230,24 +261,34 @@ function saveState(key) {
   try { localStorage.setItem("suite", key); localStorage.setItem("sort", sort); } catch {}
 }
 
-// Where each part of a version came from: scores from plain runs, the profile from instrumented ones.
-function sources(key, v) {
-  const s = v.scores, a = v.anatomy;
-  return `Scores: ${s ? `<code>${esc(s.fossil)}</code>plain, n = ${s.n}, run ${s.date}` : `<span class="none">none (no plain runs in <code>${esc(DATA[key].fossil)}</code>)</span>`}`
-    + ` · Profile: ${a ? `<code>${esc(a.fossil)}</code>instrumented perf, n = ${a.n}, run ${a.date}` : `<span class="none">none${DATA[key].anatomy ? ` (no runs in <code>${esc(DATA[key].anatomy)}</code>)` : ""}</span>`}`;
+// One part of a version, scores from plain runs or the profile from instrumented ones; where from in the tooltip.
+function partChip(name, p, fossil, kind) {
+  if (!p) return `<div class="off" title="${esc(fossil ? `No ${kind} runs of this build in ${fossil}` : "Not recorded for this benchmark")}"><dt>${name}</dt><dd>–</dd></div>`;
+  const tip = [`${p.fossil}, ${kind} runs`, `run ${p.date}`, ...Object.values(p.records)].join("\n");
+  return `<div title="${esc(tip)}"><dt>${name}</dt><dd>n = ${p.n}</dd></div>`;
+}
+function info(key, v) {
+  if (!v) return `<p class="empty">Pick a version to compare against.</p>`;
+  const when = new Date(v.date.replace(" ", "T")).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return (v.description ? `<p class="desc" title="${esc(v.commit)}\n${esc(v.description)}">${esc(v.description)}</p>` : "")
+    + `<dl class="parts"><div title="Latest run of this version"><dt>Date</dt><dd>${when}</dd></div>`
+    + `${partChip("Scores", v.scores, DATA[key].fossil, "plain")}${partChip("Profile", v.anatomy, DATA[key].anatomy, "instrumented perf")}</dl>`;
 }
 
 function render() {
-  const key = $("suite").value;
-  const A = byCommit(DATA[key], $("version").value), B = byCommit(DATA[key], $("compare").value);
-  $("compare").classList.toggle("on", !!B);
-  $("version").title = A.description;
-  $("compare").title = B ? B.description : "";
+  const key = suiteKey;
+  const A = byId(DATA[key], $("version").value), B = byId(DATA[key], $("compare").value);
+  $("cardB").classList.toggle("on", !!B);
+  $("cardA").querySelector("label").innerHTML = B ? `<b>A</b> Version` : "Version";
+  $("cardB").querySelector("label").innerHTML = B ? `<b>B</b> Compare to` : "Compare to";
+  $("infoA").innerHTML = info(key, A);
+  $("infoB").innerHTML = info(key, B);
+  $("tagA").innerHTML = mtag(A);
+  $("tagB").innerHTML = B ? mtag(B) : "";
+  $("version").title = A.description; $("compare").title = B?.description ?? "";
+  document.querySelectorAll("#suiteSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.suite === key));
   document.querySelectorAll("#sortSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sort === sort));
   saveState(key);
-  $("vers").innerHTML = (B ? [["A", A], ["B", B]] : [["", A]]).map(([tag, v]) =>
-    `<p class="ver">${tag ? `<b>${tag}</b>` : ""}<code>${esc(v.commit)}</code>${esc(v.description)}</p>`
-    + `<p class="ver src">${sources(key, v)}</p>`).join("");
   renderScores(key, A, B);
   renderAnatomy(key, A, B);
 }
@@ -297,7 +338,8 @@ function renderScores(key, A, B) {
     const sc = ratio(b.summary.mono, a.summary.mono, false);
     const gA = ratio(a.summary.base, a.summary.mono, false), gB = ratio(b.summary.base, b.summary.mono, false);
     const delta = [
-      tile("Default drift", pct(drift.d), "± " + drift.e.toFixed(1) + " pts", "", "Default across the two runs, i.e. machine or rebase noise. StitchMonkey changes within it are not real."),
+      tile("Default drift", pct(drift.d), "± " + drift.e.toFixed(1) + " pts", "", "Default across the two runs, i.e. machine or rebase noise. StitchMonkey changes within it are not real."
+      + (A.machine !== B.machine ? " A and B ran on different machines." : "")),
       tile("StitchMonkey", pct(sc.d), "± " + sc.e.toFixed(1) + " pts", tone(sc.d), "StitchMonkey score at A over B"),
       tile("Speedup", (gA.d >= gB.d ? "+" : "−") + Math.abs(gA.d - gB.d).toFixed(1) + " pts", "± " + Math.hypot(gA.e, gB.e).toFixed(1) + " pts", tone(gA.d - gB.d), "Change in StitchMonkey's speedup over default"),
     ];
@@ -308,23 +350,24 @@ function renderScores(key, A, B) {
     rows = rows.map(r => ({ ...r, ...ratio(r.then, r.now, lower) }));
     delta.push(tile("Faster", rows.filter(r => r.d > 0).length + " / " + rows.length, "", "", "Sub-benchmarks where StitchMonkey at A beats B"));
     srows = [
-      { tag: "A", sub: A.commit.slice(0, 8), tiles: versionTiles(a) },
-      { tag: "B", sub: B.commit.slice(0, 8), tiles: versionTiles(b) },
+      { tag: "A", sub: A.commit.slice(0, 8), v: A, tiles: versionTiles(a) },
+      { tag: "B", sub: B.commit.slice(0, 8), v: B, tiles: versionTiles(b) },
       { tag: "A vs B", sub: "", tiles: delta, cls: "delta" },
     ];
   }
   if (!b) rows = rows.map(r => ({ ...r, ...ratio(r.then, r.now, lower) }));
   const ncols = Math.max(...srows.map(s => s.tiles.length));
-  $("summary").style.setProperty("--cols", (b ? "84px " : "") + `repeat(${ncols}, minmax(0, 1fr))`);
+  $("summary").style.setProperty("--cols", (b ? "120px " : "") + `repeat(${ncols}, minmax(0, 1fr))`);
   $("summary").innerHTML = srows.map(s => `<div class="srow ${s.cls || ""}">`
-    + (s.tag ? `<div class="tag"><b>${s.tag}</b><code>${s.sub}</code></div>` : "")
+    + (s.tag ? `<div class="tag"><b>${s.tag}</b><code>${s.sub}</code>${s.v ? mtag(s.v) : ""}</div>` : "")
     + s.tiles.map(x => `<div class="stat"${x.t ? ` title="${esc(x.t)}"` : ""}><span class="k">${x.k}</span><span class="v ${x.cls}">${x.v}</span><span class="d">${x.d}</span></div>`).join("")
     + `</div>`).join("");
 
   $("meta").innerHTML = `<span>${LABEL[key]}, ${WHERE[key]}</span><span title="${esc(a.records.base)}\n${esc(a.records.mono)}">variants <code>${esc(a.variants.base)}</code> vs <code>${esc(a.variants.mono)}</code></span>`;
-  $("chartSub").textContent = (b ? "StitchMonkey, A vs B. Right of zero: A is faster."
+  $("chartSub").innerHTML = (b ? "StitchMonkey, A vs B. Right of zero: A is faster."
     : "StitchMonkey vs default. Right of zero: StitchMonkey is faster.")
-    + (B && !b ? " B has no plain runs, so this is A alone." : "");
+    + (B && !b ? " B has no plain runs, so this is A alone." : "")
+    + (b && A.machine !== B.machine ? ` <span class="note">A and B ran on different machines.</span>` : "");
 
   if (sort === "name") rows.sort((x, y) => x.name.localeCompare(y.name));
   else rows.sort((x, y) => y.d - x.d);
@@ -412,14 +455,16 @@ function renderAnatomy(key, A, B) {
   let then, now, how;
   if (B?.anatomy && A.anatomy) { then = B.anatomy.mono; now = A.anatomy.mono; anatLabels = ["B", "A"]; how = "StitchMonkey at B → A"; }
   else if (A.anatomy) { then = A.anatomy.base; now = A.anatomy.mono; anatLabels = ["Default", "StitchMonkey"]; how = B ? "B has no profile, so this is A's default → StitchMonkey" : "Default → StitchMonkey"; }
-  $("chart").classList.toggle("pick", !!then);
   $("anatTitle").textContent = "Profile";
   const names = then ? [...new Set([...Object.keys(then.workloads), ...Object.keys(now.workloads)])].sort() : [];
+  // Rows pick a workload only when the profile has the benchmark's rows as workloads.
+  $("chart").classList.toggle("pick", names.length > 1);
   const name = names.includes(selected) ? selected : null;
   $("anatWorkload").closest(".controls").hidden = !then;
   $("anatWorkload").innerHTML = `<option value="">All workloads</option>` + names.map(n => `<option>${esc(n)}</option>`).join("");
   $("anatWorkload").value = name ?? "";
   if (!then) {
+    $("anatSub").title = "";
     $("anatSub").innerHTML = DATA[key].anatomy
       ? `No instrumented runs of this build in <code>${esc(DATA[key].anatomy)}</code>, so no profile.`
       : `No profile recorded for ${LABEL[key]} yet.`;
@@ -427,7 +472,8 @@ function renderAnatomy(key, A, B) {
     return;
   }
   const a = A.anatomy;
-  $("anatSub").textContent = `${how}, ${name ?? "all workloads"}. From the instrumented perf runs of ${a.fossil}, a different fossil than the scores, matched by build commit (n = ${a.n}, run ${a.date}). Instrumentation inflates native time, so read this for where time and bytes go, not for speed. Summed over each run`
+  $("anatSub").textContent = `${how}, ${name ?? "all workloads"}. For where time and bytes go, not for speed.`;
+  $("anatSub").title = `From the instrumented perf runs of ${a.fossil}, a different fossil than the scores, matched by build and machine (n = ${a.n}, run ${a.date}). Instrumentation inflates native time. Summed over each run`
     + (name ? "; a workload counts from the first IC attach or Baseline compile in its scripts until the next workload's, so its loading and teardown count too." : ".");
   $("anatKey").innerHTML = `<span class="key"><i class="t"></i>${anatLabels[0]}</span><span class="key"><i class="n"></i>${anatLabels[1]}</span>`;
   const T = name ? then.workloads[name] ?? {} : then.total, N = name ? now.workloads[name] ?? {} : now.total;
@@ -465,15 +511,19 @@ function renderAnatomy(key, A, B) {
 // State: URL hash (shareable) wins over localStorage. The old bare "#octane" hash still works.
 const hash = new URLSearchParams(location.hash.slice(1));
 const want = { v: hash.get("v"), vs: hash.get("vs") };
-try { const s = localStorage.getItem("suite"); if (s && DATA[s]) $("suite").value = s; const o = localStorage.getItem("sort"); if (o) sort = o; } catch {}
+const isSuite = k => k !== "machines" && !!DATA[k];
+try { const s = localStorage.getItem("suite"); if (isSuite(s)) suiteKey = s; const o = localStorage.getItem("sort"); if (o) sort = o; } catch {}
 const hashSuite = hash.get("suite") ?? location.hash.slice(1);
-if (DATA[hashSuite]) $("suite").value = hashSuite;
+if (isSuite(hashSuite)) suiteKey = hashSuite;
 if (hash.get("sort")) sort = hash.get("sort");
 if (sort !== "name") sort = "delta";
 selected = hash.get("w");
 if (EVENTS.some(e => e[0] === hash.get("ev"))) perfEvent = hash.get("ev");
 fillVersions({ v: want.v, vs: want.vs ?? "" });
-$("suite").addEventListener("change", () => { selected = null; fillVersions(); render(); });
+document.querySelectorAll("#suiteSeg button").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.suite === suiteKey) return;
+  suiteKey = b.dataset.suite; selected = null; fillVersions(); render();
+}));
 function pick(row) { if (row?.dataset.name && $("chart").classList.contains("pick")) { selected = selected === row.dataset.name ? null : row.dataset.name; render(); } }
 $("chart").addEventListener("click", e => pick(e.target.closest(".row")));
 $("chart").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e.target.closest(".row")); } });

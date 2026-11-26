@@ -16,7 +16,8 @@ A version (build commit) has up to two parts, each from its own fossil:
 scores from the plain runs of the suite's fossil, and a profile (code bytes,
 compile time, compiles and perf counts by code range, for the whole run or a
 selected workload, in the shape `fossils/common/anatomy.py` describes) from the
-instrumented runs of its anatomy fossil (Octane 1-5, Speedometer 3 1-4). The
+instrumented runs of its anatomy fossil (Octane 1-5, Speedometer 3 1-4,
+JetStream 3 1-6). The
 page shows whichever parts a version has; instrumented runs never supply
 scores. Analysis outputs are cached in `~/.cache/stitchmonkey-dashboard`.
 
@@ -28,6 +29,16 @@ In this directory:
   scripts or the page's sources change, and an open page reloads itself.
 - `just sync`: read the records into `~/.cache/stitchmonkey-dashboard/data.json`.
 - `just export`: sync and write the standalone `index.html`.
+- `just pull`: copy buildmonkey's new records here, and its analyses of them
+  into the cache.
+
+A version is a build commit on one machine (`MACHINES` in `build.py`, told
+apart by the checkout path in each record's command), so the same commit run
+on framework-zen and on buildmonkey is two versions. A record is analyzed
+only on the machine that took it, since its raw logs and perf data stay
+there; `just pull` runs the sync on buildmonkey and copies its cached
+analyses back, which match here only when both checkouts have the same
+fossil scripts. Records whose analyses aren't here are skipped with a note.
 
 Every version with runs is shown, described by its commit's subject.
 `versions.toml` only overrides: a description, or `hide = true`.
