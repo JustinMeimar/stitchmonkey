@@ -11,6 +11,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+from perf_events import perf_events
+
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
@@ -24,10 +27,6 @@ VARIANTS = {
     'default-perf': ({}, 'perf'),
     'monomorphic-fused-stubs-perf': (MONO, 'perf'),
 }
-PERF_EVENTS = ['cycles:u', 'instructions:u',
-               'ic_tag_hit_miss.instruction_cache_miss:u',
-               'bp_l1_tlb_miss_l2_tlb_hit:u',
-               'bp_l1_tlb_miss_l2_tlb_miss.all:u']
 PERF_FREQUENCY = '999'
 
 
@@ -43,7 +42,7 @@ def perf_command(data, command):
     # The perf wrapper puts its own Python first on PATH, which mach must not
     # see.
     return ['perf', 'record', '-k', 'mono', '-F', PERF_FREQUENCY, '-o', str(data),
-            *(arg for event in PERF_EVENTS for arg in ('-e', event)), '--',
+            *(arg for event in perf_events() for arg in ('-e', event)), '--',
             'env', f'PATH={os.environ["PATH"]}', *command]
 
 

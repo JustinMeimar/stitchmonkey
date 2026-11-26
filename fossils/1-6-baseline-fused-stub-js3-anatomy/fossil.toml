@@ -1,0 +1,13 @@
+name = "1-6-baseline-fused-stub-js3-anatomy"
+description = "JetStream 3 with Ion and JIT hints off, with and without monomorphic fused Baseline stubs, recording compiler events, code ranges, and hardware counter samples."
+default_iterations = 5
+allow_failure = false
+perf-sensitive = true
+
+[variants]
+default-perf = "record.py"
+monomorphic-fused-stubs-perf = "record.py"
+
+[analyses]
+jetstream3 = "jetstream3.py"
+anatomy = "anatomy.py"

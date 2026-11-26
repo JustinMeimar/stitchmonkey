@@ -12,6 +12,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+from perf_events import perf_events
+
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 SHELL = ROOT / 'build-shell-release/dist/bin/js'
 OCTANE = ROOT / 'js/src/octane'
@@ -22,10 +25,6 @@ VARIANTS = {
     'default-perf': ['--no-ion', '--disable-jithints'],
     'monomorphic-fused-stubs-perf': ['--no-ion', '--disable-jithints', '--baseline-mono'],
 }
-PERF_EVENTS = ['cycles:u', 'instructions:u',
-               'ic_tag_hit_miss.instruction_cache_miss:u',
-               'bp_l1_tlb_miss_l2_tlb_hit:u',
-               'bp_l1_tlb_miss_l2_tlb_miss.all:u']
 PERF_FREQUENCY = '999'
 
 
@@ -38,7 +37,7 @@ def benchmarks_script(command, directory):
 
 def perf_command(data, script):
     return ['perf', 'record', '-k', 'mono', '-F', PERF_FREQUENCY, '-o', str(data),
-            *(arg for event in PERF_EVENTS for arg in ('-e', event)), '--',
+            *(arg for event in perf_events() for arg in ('-e', event)), '--',
             'sh', '-c', script]
 
 

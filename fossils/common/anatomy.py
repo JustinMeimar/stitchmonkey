@@ -31,16 +31,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import subprocess
 
+from perf_events import PERF_EVENT_NAMES
 from mono_anatomy import (IC_DISPOSITION, IC_EMIT_NS, IC_END, IC_EXIT_NS, IC_START,
                           Codemap, category, parse, processes, read_events)
 
-PERF_EVENTS = {
-    'cycles': 'cycles',
-    'instructions': 'instructions',
-    'ic_tag_hit_miss.instruction_cache_miss': 'l1i-misses',
-    'bp_l1_tlb_miss_l2_tlb_hit': 'itlb-l2-hits',
-    'bp_l1_tlb_miss_l2_tlb_miss.all': 'itlb-l2-misses',
-}
 RANGES = {
     'mono:inline-stubs': 'mono:inline-stubs',
     'mono:exits': 'mono:exits',
@@ -194,7 +188,7 @@ def read_perf(data, stats, processes_by_pid):
             if codemap is None:
                 codemap = codemaps[pid] = Codemap(Path(stats) / f'codemap-{pid}.txt')
             codemap.advance(ns)
-            samples[pid].append((ns, PERF_EVENTS.get(event, event), period,
+            samples[pid].append((ns, PERF_EVENT_NAMES.get(event, event), period,
                                  category(codemap, ip, dso, sym)))
     for pid, process_samples in samples.items():
         harness = [ns for ns, _, _, cat in process_samples if cat == 'harness']
