@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One run of all Octane benchmarks on the release shell with Ion off and JIT
-hints off, each benchmark in its own process, with or without monomorphic
-Baseline code, under one perf recording, every process writing its
+"""One run of all Octane benchmarks on the release shell, as configured or
+with Ion and JIT hints off, each benchmark in its own process, with or without
+monomorphic Baseline code, under one perf recording, every process writing its
 JS_MONO_STATS events and JS_MONO_CODEMAP code ranges."""
 import argparse
 import json
@@ -21,9 +21,13 @@ OCTANE = ROOT / 'js/src/octane'
 BENCHMARKS = ['richards', 'deltablue', 'crypto', 'raytrace', 'earley-boyer',
               'regexp', 'splay', 'navier-stokes', 'pdfjs', 'mandreel', 'gbemu',
               'code-load', 'box2d', 'zlib', 'typescript']
+OFF = ['--no-ion', '--disable-jithints']
+MONO = ['--baseline-mono']
 VARIANTS = {
-    'default-perf': ['--no-ion', '--disable-jithints'],
-    'monomorphic-fused-stubs-perf': ['--no-ion', '--disable-jithints', '--baseline-mono'],
+    'default-perf': [],
+    'stitchmonkey-perf': MONO,
+    'default-no-ion-no-hints-perf': OFF,
+    'stitchmonkey-no-ion-no-hints-perf': OFF + MONO,
 }
 PERF_FREQUENCY = '999'
 

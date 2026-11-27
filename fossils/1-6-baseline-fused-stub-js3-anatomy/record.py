@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""One sampled JetStream 3 launch with Ion and JIT hints off."""
+"""One sampled JetStream 3 launch, as configured or with Ion and JIT hints
+off, with or without monomorphic Baseline code."""
 import argparse
 import json
 import os
@@ -14,21 +15,23 @@ from perf_events import perf_events
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
-PREFS = ['javascript.options.ion=false', 'javascript.options.jithints=false']
+OFF = ['javascript.options.ion=false', 'javascript.options.jithints=false']
 MONO = {'JIT_OPTION_baselineMono': 'true'}
 # Content processes write their files only outside the sandbox.
 UNSANDBOXED = {'MOZ_DISABLE_CONTENT_SANDBOX': '1'}
 VARIANTS = {
-    'default-perf': {},
-    'monomorphic-fused-stubs-perf': MONO,
+    'default-perf': ([], {}),
+    'stitchmonkey-perf': ([], MONO),
+    'default-no-ion-no-hints-perf': (OFF, {}),
+    'stitchmonkey-no-ion-no-hints-perf': (OFF, MONO),
 }
 PERF_FREQUENCY = '999'
 
 
-def raptor_command(environment):
+def raptor_command(prefs, environment):
     return ['./mach', 'raptor', '-t', 'jetstream3', '--app', 'firefox',
             '--binary', str(BROWSER), '--browser-cycles', '1', '--page-cycles', '1',
-            *(arg for pref in PREFS for arg in ('--setpref', pref)),
+            *(arg for pref in prefs for arg in ('--setpref', pref)),
             *(arg for key, value in {'MOZ_HEADLESS': '1', **environment}.items()
               for arg in ('--setenv', f'{key}={value}'))]
 
@@ -75,12 +78,12 @@ def main():
     args = parser.parse_args()
     directory = (ROOT / 'artifacts/baseline-fused-stub-js3-anatomy' /
                  f'{time.time_ns()}-{args.variant}')
-    mono = VARIANTS[args.variant]
+    prefs, mono = VARIANTS[args.variant]
     stats = directory / 'stats'
     perf_data = directory / 'perf.data'
     environment = {**mono, **UNSANDBOXED, 'JS_MONO_STATS': str(stats),
                    'JS_MONO_CODEMAP': str(stats)}
-    command = perf_command(perf_data, raptor_command(environment))
+    command = perf_command(perf_data, raptor_command(prefs, environment))
     report = {'directory': str(directory), 'stats': str(stats), 'mode': 'perf',
               'firefox': firefox_version(), 'perf': str(perf_data), 'command': command}
     if args.dry_run:

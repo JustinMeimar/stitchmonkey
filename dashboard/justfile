@@ -25,6 +25,8 @@ pull root="research/stitchmonkey":
     here=$(git rev-parse --short HEAD)
     there=$({{ssh}} {{remote}} "git -C {{root}} rev-parse --short HEAD")
     [[ $here == "$there" ]] || echo "warning: buildmonkey is at $there and this checkout at $here" >&2
+    # Its records must be named as here, or they would be pulled again under old names.
+    {{ssh}} {{remote}} "python3 {{root}}/fossils/conform_variants.py"
     rsync -a -m -e "{{ssh}}" --ignore-existing --out-format='pulled %n' \
         --exclude='__pycache__/' --include='*/' --include='*/records/**' --exclude='*' \
         {{remote}}:{{root}}/fossils/ ../fossils/

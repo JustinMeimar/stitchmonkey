@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""One Speedometer 3 launch of the release browser with Ion off, with or without
-monomorphic Baseline code and JIT hints."""
+"""One Speedometer 3 launch of the release browser, with or without monomorphic
+Baseline code, Ion and JIT hints."""
 import argparse
 import json
 import os
@@ -17,10 +17,14 @@ ION_OFF = ['javascript.options.ion=false']
 HINTS_OFF = ['javascript.options.jithints=false']
 MONO = {'JIT_OPTION_baselineMono': 'true'}
 VARIANTS = {
-    'default': (ION_OFF, {}),
-    'monomorphic-fused-stubs': (ION_OFF, MONO),
-    'default-no-hints': (ION_OFF + HINTS_OFF, {}),
-    'monomorphic-fused-stubs-no-hints': (ION_OFF + HINTS_OFF, MONO),
+    'default': ([], {}),
+    'default-no-ion': (ION_OFF, {}),
+    'default-no-hints': (HINTS_OFF, {}),
+    'default-no-ion-no-hints': (ION_OFF + HINTS_OFF, {}),
+    'stitchmonkey': ([], MONO),
+    'stitchmonkey-no-ion': (ION_OFF, MONO),
+    'stitchmonkey-no-hints': (HINTS_OFF, MONO),
+    'stitchmonkey-no-ion-no-hints': (ION_OFF + HINTS_OFF, MONO),
 }
 
 

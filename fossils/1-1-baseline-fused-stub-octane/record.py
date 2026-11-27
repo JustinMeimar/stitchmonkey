@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One run of all Octane benchmarks on the release shell with Ion off, each
-benchmark in its own process, with or without monomorphic Baseline code and
-JIT hints."""
+"""One run of all Octane benchmarks on the release shell, each benchmark in
+its own process, with or without monomorphic Baseline code, Ion and JIT
+hints."""
 import argparse
 import json
 import os
@@ -16,11 +16,18 @@ OCTANE = ROOT / 'js/src/octane'
 BENCHMARKS = ['richards', 'deltablue', 'crypto', 'raytrace', 'earley-boyer',
               'regexp', 'splay', 'navier-stokes', 'pdfjs', 'mandreel', 'gbemu',
               'code-load', 'box2d', 'zlib', 'typescript']
+ION_OFF = ['--no-ion']
+HINTS_OFF = ['--disable-jithints']
+MONO = ['--baseline-mono']
 VARIANTS = {
-    'default': ['--no-ion'],
-    'monomorphic-fused-stubs': ['--no-ion', '--baseline-mono'],
-    'default-no-hints': ['--no-ion', '--disable-jithints'],
-    'monomorphic-fused-stubs-no-hints': ['--no-ion', '--disable-jithints', '--baseline-mono'],
+    'default': [],
+    'default-no-ion': ION_OFF,
+    'default-no-hints': HINTS_OFF,
+    'default-no-ion-no-hints': ION_OFF + HINTS_OFF,
+    'stitchmonkey': MONO,
+    'stitchmonkey-no-ion': ION_OFF + MONO,
+    'stitchmonkey-no-hints': HINTS_OFF + MONO,
+    'stitchmonkey-no-ion-no-hints': ION_OFF + HINTS_OFF + MONO,
 }
 
 

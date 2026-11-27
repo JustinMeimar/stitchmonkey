@@ -1,12 +1,14 @@
 name = "1-6-baseline-fused-stub-js3-anatomy"
-description = "JetStream 3 with Ion and JIT hints off, with and without monomorphic fused Baseline stubs, recording compiler events, code ranges, and hardware counter samples."
+description = "JetStream 3 as configured and with Ion off and JIT hints off, with and without monomorphic Baseline code that fuses stubs making no calls inline, instrumented: monomorphic compiles and exits, Baseline code bytes and compile times, and perf samples of cycles, instructions, L1i and iTLB misses by code range."
 default_iterations = 5
 allow_failure = false
 perf-sensitive = true
 
 [variants]
 default-perf = "record.py"
-monomorphic-fused-stubs-perf = "record.py"
+stitchmonkey-perf = "record.py"
+default-no-ion-no-hints-perf = "record.py"
+stitchmonkey-no-ion-no-hints-perf = "record.py"
 
 [analyses]
 jetstream3 = "jetstream3.py"

@@ -1,14 +1,18 @@
 name = "1-1-baseline-fused-stub-octane"
-description = "All Octane benchmarks in the shell with Ion off, under the Baseline tiers alone, with and without monomorphic Baseline code that fuses stubs making no calls inline, each with JIT hints on and off."
+description = "All Octane benchmarks in the shell, with and without monomorphic Baseline code that fuses stubs making no calls inline (StitchMonkey), each with Ion on and off and JIT hints on and off."
 default_iterations = 5
 allow_failure = false
 perf-sensitive = true
 
 [variants]
 default = "record.py"
-monomorphic-fused-stubs = "record.py"
+default-no-ion = "record.py"
 default-no-hints = "record.py"
-monomorphic-fused-stubs-no-hints = "record.py"
+default-no-ion-no-hints = "record.py"
+stitchmonkey = "record.py"
+stitchmonkey-no-ion = "record.py"
+stitchmonkey-no-hints = "record.py"
+stitchmonkey-no-ion-no-hints = "record.py"
 
 [analyses]
 octane = "analyze.py"

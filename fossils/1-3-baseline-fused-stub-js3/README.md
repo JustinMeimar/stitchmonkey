@@ -3,35 +3,33 @@
 Whether Baseline code that emits each IC op's single stub inline when the stub
 makes no calls, calls a copy of it otherwise, and continues in the Baseline
 Interpreter when one fails, beats Baseline code with IC chains, in JetStream 3 on
-the release browser (`mono-baseline`), with Ion off so that Baseline code
-carries the whole run, and with JIT hints on and off.
+the release browser (`mono-baseline`), with Ion on and off (off, Baseline
+code carries the whole run) and JIT hints on and off.
 `1-1-baseline-fused-stub-octane` runs the same variants on Octane in the
 shell.
 
 ## Variants
 
-All variants set `javascript.options.ion` to false and run headless, one
-launch per observation.
+All variants run headless, one launch per observation. A variant is named
+after its engine, then what it turns off:
 
-- `default`: Baseline Interpreter and Baseline Compiler, IC chains.
-- `monomorphic-fused-stubs`: as `default`, with
-  `JIT_OPTION_baselineMono=true`. Scripts whose IC ops each have at most one
-  stub when Baseline compiles them get monomorphic code; the first failure
-  sends the script back to the Baseline Interpreter until it is compiled
-  with IC chains.
-- `default-no-hints`: as `default`, with `javascript.options.jithints` set
-  to false.
-- `monomorphic-fused-stubs-no-hints`: as `monomorphic-fused-stubs`, with
-  `javascript.options.jithints` set to false. With hints on, the eager
-  Baseline hint compiles scripts before the Baseline Interpreter has attached
-  stubs, which leaves them without monomorphic code, and the megamorphic hint
-  makes ICs polymorphic early.
+- `default`: the browser as configured, IC chains.
+- `stitchmonkey`: as `default`, with `JIT_OPTION_baselineMono=true`. Scripts
+  whose IC ops each have at most one stub when Baseline compiles them get
+  monomorphic code; the first failure sends the script back to the Baseline
+  Interpreter until it is compiled with IC chains.
+- `-no-ion`: with `javascript.options.ion` set to false.
+- `-no-hints`: with `javascript.options.jithints` set to false.
+
+The variants are the eight combinations: `default`, `default-no-ion`,
+`default-no-hints`, `default-no-ion-no-hints`, and the same four for
+`stitchmonkey`.
 
 ## Running
 
 ```sh
 just build build-browser-release
-for v in default monomorphic-fused-stubs default-no-hints monomorphic-fused-stubs-no-hints; do
+for v in default default-no-ion default-no-hints default-no-ion-no-hints stitchmonkey stitchmonkey-no-ion stitchmonkey-no-hints stitchmonkey-no-ion-no-hints; do
   fossil bury 1-3-baseline-fused-stub-js3 --project stitchmonkey --variant $v
 done
 ```

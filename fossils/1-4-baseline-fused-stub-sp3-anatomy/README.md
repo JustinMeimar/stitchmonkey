@@ -2,9 +2,10 @@
 
 Where Speedometer 3 spends its time and its IC runs under Baseline code with
 and without monomorphic code that fuses stubs making no calls inline
-(`mono-baseline`), on the release browser with Ion off and JIT hints off, as
-in the `-no-hints` variants of `1-2-baseline-fused-stub-speedometer3`. The
-launches are instrumented, so their scores are not comparable with 1-2's.
+(`mono-baseline`), on the release browser as configured and with Ion off and
+JIT hints off, as in the `default`, `stitchmonkey` and `-no-ion-no-hints`
+variants of `1-2-baseline-fused-stub-speedometer3`. The launches are
+instrumented, so their scores are not comparable with 1-2's.
 
 The instrumentation is in the engine behind environment variables (see
 `js/src/jit/MonoStats.h`); each process writes its own files to the launch's
@@ -23,28 +24,30 @@ The instrumentation is in the engine behind environment variables (see
 
 ## Variants
 
-All variants set `javascript.options.ion` and `javascript.options.jithints`
-to false, run headless without the content sandbox (so that content
+All variants run headless without the content sandbox (so that content
 processes can write their files), and write `JS_MONO_STATS` and
-`JS_MONO_CODEMAP`.
+`JS_MONO_CODEMAP`. A variant is named after its engine, then what it turns
+off, then its instrumentation:
 
-- `default-counted`: Baseline Interpreter and Baseline Compiler, IC chains,
-  with `JS_MONO_COUNTS`.
-- `monomorphic-fused-stubs-counted`: as `default-counted`, with
-  `JIT_OPTION_baselineMono=true`.
-- `default-perf`: IC chains, under `perf record -k mono` sampling user-space
-  cycles, instructions, L1i misses
-  (`ic_tag_hit_miss.instruction_cache_miss`) and iTLB misses
-  (`bp_l1_tlb_miss_l2_tlb_hit`, `bp_l1_tlb_miss_l2_tlb_miss.all`) at 999 Hz.
-- `monomorphic-fused-stubs-perf`: as `default-perf`, with
-  `JIT_OPTION_baselineMono=true`.
+- `default`: the browser as configured, IC chains.
+- `stitchmonkey`: as `default`, with `JIT_OPTION_baselineMono=true`.
+- `-no-ion-no-hints`: with `javascript.options.ion` and
+  `javascript.options.jithints` set to false.
+- `-counted`: with `JS_MONO_COUNTS`.
+- `-perf`: under `perf record -k mono` sampling user-space cycles,
+  instructions, L1i misses (`ic_tag_hit_miss.instruction_cache_miss`) and
+  iTLB misses (`bp_l1_tlb_miss_l2_tlb_hit`, `bp_l1_tlb_miss_l2_tlb_miss.all`)
+  at 999 Hz.
+
+With Ion on, the code map has no Ion code ranges, so `perf` counts Ion code
+with native code outside libxul.
 
 ## Running
 
 ```sh
 just build build-browser-release
 direnv exec ~/spidermonkey fossil bury 1-4-baseline-fused-stub-sp3-anatomy --project stitchmonkey \
-  --variant default-counted,monomorphic-fused-stubs-counted,default-perf,monomorphic-fused-stubs-perf
+  --variant default-counted,stitchmonkey-counted,default-perf,stitchmonkey-perf,default-no-ion-no-hints-counted,stitchmonkey-no-ion-no-hints-counted,default-no-ion-no-hints-perf,stitchmonkey-no-ion-no-hints-perf
 ```
 
 The nix `perf` wrapper puts its own Python first on `PATH`, so `record.py`

@@ -48,20 +48,20 @@ MACHINES = {
 }
 ZONE = ZoneInfo('America/Edmonton')
 HOST = next((key for key, machine in MACHINES.items() if str(HERE).startswith(machine['root'])), None)
-ROLES = {'default-no-hints': 'base', 'monomorphic-fused-stubs-no-hints': 'mono'}
+ROLES = {'default-no-ion-no-hints': 'base', 'stitchmonkey-no-ion-no-hints': 'mono'}
 SUITES = {
     'octane': {'fossil': '1-1-baseline-fused-stub-octane', 'unit': 'score',
                'lower': False, 'rows': 'benchmarks',
                'anatomy': {'fossil': '1-5-baseline-fused-stub-octane-anatomy', 'analysis': 'anatomy.py',
-                           'roles': {'default-perf': 'base', 'monomorphic-fused-stubs-perf': 'mono'}}},
+                           'roles': {'default-no-ion-no-hints-perf': 'base', 'stitchmonkey-no-ion-no-hints-perf': 'mono'}}},
     'js3': {'fossil': '1-3-baseline-fused-stub-js3', 'unit': 'score',
             'lower': False, 'rows': 'benchmarks',
             'anatomy': {'fossil': '1-6-baseline-fused-stub-js3-anatomy', 'analysis': 'anatomy.py',
-                        'roles': {'default-perf': 'base', 'monomorphic-fused-stubs-perf': 'mono'}}},
+                        'roles': {'default-no-ion-no-hints-perf': 'base', 'stitchmonkey-no-ion-no-hints-perf': 'mono'}}},
     'sp3': {'fossil': '1-2-baseline-fused-stub-speedometer3', 'unit': 'ms',
             'lower': True, 'rows': 'workloads_ms', 'total': 'total_ms',
             'anatomy': {'fossil': '1-4-baseline-fused-stub-sp3-anatomy', 'analysis': 'anatomy.py',
-                        'roles': {'default-perf': 'base', 'monomorphic-fused-stubs-perf': 'mono'}}},
+                        'roles': {'default-no-ion-no-hints-perf': 'base', 'stitchmonkey-no-ion-no-hints-perf': 'mono'}}},
 }
 
 

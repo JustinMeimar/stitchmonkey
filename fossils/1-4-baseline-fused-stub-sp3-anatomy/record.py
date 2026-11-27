@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""One Speedometer 3 launch of the release browser with Ion off and JIT hints
-off, with or without monomorphic Baseline code, writing the JS_MONO_STATS
-events of every process, and either the JS_MONO_COUNTS counters of Baseline
-code or a perf recording of the launch with the JS_MONO_CODEMAP code ranges."""
+"""One Speedometer 3 launch of the release browser, as configured or with Ion
+and JIT hints off, with or without monomorphic Baseline code, writing the
+JS_MONO_STATS events of every process, and either the JS_MONO_COUNTS counters
+of Baseline code or a perf recording of the launch with the JS_MONO_CODEMAP
+code ranges."""
 import argparse
 import json
 import os
@@ -17,23 +18,27 @@ from perf_events import perf_events
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
-PREFS = ['javascript.options.ion=false', 'javascript.options.jithints=false']
+OFF = ['javascript.options.ion=false', 'javascript.options.jithints=false']
 MONO = {'JIT_OPTION_baselineMono': 'true'}
 # Content processes write their files only outside the sandbox.
 UNSANDBOXED = {'MOZ_DISABLE_CONTENT_SANDBOX': '1'}
 VARIANTS = {
-    'default-counted': ({}, 'counted'),
-    'monomorphic-fused-stubs-counted': (MONO, 'counted'),
-    'default-perf': ({}, 'perf'),
-    'monomorphic-fused-stubs-perf': (MONO, 'perf'),
+    'default-counted': ([], {}, 'counted'),
+    'stitchmonkey-counted': ([], MONO, 'counted'),
+    'default-perf': ([], {}, 'perf'),
+    'stitchmonkey-perf': ([], MONO, 'perf'),
+    'default-no-ion-no-hints-counted': (OFF, {}, 'counted'),
+    'stitchmonkey-no-ion-no-hints-counted': (OFF, MONO, 'counted'),
+    'default-no-ion-no-hints-perf': (OFF, {}, 'perf'),
+    'stitchmonkey-no-ion-no-hints-perf': (OFF, MONO, 'perf'),
 }
 PERF_FREQUENCY = '999'
 
 
-def raptor_command(environment):
+def raptor_command(prefs, environment):
     return ['./mach', 'raptor', '-t', 'speedometer3', '--app', 'firefox',
             '--binary', str(BROWSER), '--browser-cycles', '1', '--page-cycles', '1',
-            *(arg for pref in PREFS for arg in ('--setpref', pref)),
+            *(arg for pref in prefs for arg in ('--setpref', pref)),
             *(arg for key, value in {'MOZ_HEADLESS': '1', **environment}.items()
               for arg in ('--setenv', f'{key}={value}'))]
 
@@ -80,7 +85,7 @@ def main():
     args = parser.parse_args()
     directory = (ROOT / 'artifacts/baseline-fused-stub-sp3-anatomy' /
                  f'{time.time_ns()}-{args.variant}')
-    mono, mode = VARIANTS[args.variant]
+    prefs, mono, mode = VARIANTS[args.variant]
     stats = directory / 'stats'
     environment = {**mono, **UNSANDBOXED, 'JS_MONO_STATS': str(stats)}
     report = {'directory': str(directory), 'stats': str(stats), 'mode': mode,
@@ -88,7 +93,7 @@ def main():
     if mode == 'counted':
         environment['JS_MONO_COUNTS'] = '1'
     environment['JS_MONO_CODEMAP'] = str(stats)
-    command = raptor_command(environment)
+    command = raptor_command(prefs, environment)
     if mode == 'perf':
         report['perf'] = str(directory / 'perf.data')
         command = perf_command(report['perf'], command)
