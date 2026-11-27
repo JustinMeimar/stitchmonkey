@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import sys
 
-FOSSILS = Path(__file__).resolve().parent
+FOSSILS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(FOSSILS / 'common'))
 from variant import name, ran_with
 
