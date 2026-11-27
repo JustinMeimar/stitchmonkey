@@ -25,6 +25,7 @@ VARIANTS = {
     'stitchmonkey-no-ion': (ION_OFF, MONO),
     'stitchmonkey-no-hints': (HINTS_OFF, MONO),
     'stitchmonkey-no-ion-no-hints': (ION_OFF + HINTS_OFF, MONO),
+    'stitchmonkey-eager': ([], {**MONO, 'JIT_OPTION_baselineMonoDeferEager': 'false'}),
 }
 
 

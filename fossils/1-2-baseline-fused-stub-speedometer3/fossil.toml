@@ -13,6 +13,7 @@ stitchmonkey = "record.py"
 stitchmonkey-no-ion = "record.py"
 stitchmonkey-no-hints = "record.py"
 stitchmonkey-no-ion-no-hints = "record.py"
+stitchmonkey-eager = "record.py"
 
 [analyses]
 speedometer3 = "analyze.py"

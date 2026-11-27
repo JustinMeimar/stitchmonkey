@@ -2,11 +2,11 @@
 = Introduction 
 
 JIT compilers seek to maximize code-quality while minimizing compilation
-time. The evolution of JIT tiering has pushed optimizing Baseline compilers
-to occupy a pareto frontier between expensive top-tiers and slow but
-available interpreters. Baseline compilation techniques are heavily
-constrained in their compile time, often confiend to small set of linear
-passes over the intermediate representation.
+time. JIT tiering has pushed optimizing Baseline compilers to occupy a
+pareto frontier between expensive top-tiers and generic interpreters.
+Baseline compilation techniques are heavily constrained in their compile
+time, often confiend to small set of linear passes over the intermediate
+representation.
 
 In this work we present StitchMonkey, a Baseline compiler which aggresively
 combines, optimizes and inlines specialized JavaScript operator
@@ -47,11 +47,30 @@ AOT execution mode and bolster perforamnce by 14%.
   It matters whether the generated code is hot, and what it pushes out of
   the iCache, and whether pushing that stuff out is worthwhile.
 
+- Comparison to other JavaScript baseline compilers. Compiarsons in general
+  will be hard. Very sensitive to what work was done before, what point we
+  start measuring the work, etc.
+
 = Ideas
+
+- Opportunity for "Optimized builtins". All the strictly monomorphic sites
+  should be captured.
+
+
 
 - I think code-placement and code-layout of JIT code is somewhat under
   studied perhaps? 
 
 == Related Works
 
+- SparkPlug [1]: Non-optimizing, super fast Baseline compiler. Sinlge pass
+  over the bytecode. No IR. No assembler, just compile directly to machine
+  code. Similar to StitchMonkey and Baseline, use the same Stack layout as
+  blinterp. Makes deoptimization easy. Purported benefits are integrating
+  with debugging, profiling, stack walking, OSR. 
+
+
+
+
+[1] https://v8.dev/blog/sparkplug
 
