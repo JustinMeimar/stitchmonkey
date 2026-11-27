@@ -8,7 +8,7 @@ import struct
 # Fields of the per-IC arrays of compile events.
 IC_ENTRY, IC_PC, IC_START, IC_END, IC_EXIT_BYTES, IC_STUBS, IC_MODE, IC_DISPOSITION, \
     IC_NO_INLINE, IC_NO_INLINE_OP, IC_FAILURES, IC_OPS, IC_EMIT_NS, IC_EXIT_NS, \
-    IC_TEMPLATE = range(15)
+    IC_TEMPLATE, IC_INPUT_TYPES = range(16)
 MODES = ['specialized', 'megamorphic', 'generic']
 CHAIN_DISPOSITIONS = ('chain', 'empty', 'polymorphic', 'pushed', 'operands', 'nocopy')
 

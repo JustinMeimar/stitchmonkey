@@ -7,7 +7,9 @@ workload, by label (mono or baseline, see common/launch.py):
   ic_runs: {disposition: runs of IC ops emitted that way}.
   inline_cacheir_runs: {CacheIR op: runs in inline stubs}.
   inline_guard_runs: {type, value, shape, slot, elements, state: runs of the
-    guards of inline stubs, by the classes of common/elision.py}.
+    guards of inline stubs, by the classes of common/elision.py, and
+    type-omitted: runs of the type guards the compiler left out, knowing the
+    types of their inputs}.
 
 Comparing the launches as configured with those with Ion off shows how much
 of each Ion leaves to Baseline code."""
@@ -17,7 +19,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
-from elision import guard_class, guard_type
+from elision import guard_class, guard_type, omitted_now
 from launch import per_process, scripts
 from mono_anatomy import IC_DISPOSITION
 
@@ -47,8 +49,10 @@ def count(path, benchmark):
                     cname = cacheops[op]
                     cacheir[cname] += ic_run
                     if cname.startswith('Guard'):
-                        kind = 'type' if guard_type(cname, args) else guard_class(cname)
-                        guards[kind] += ic_run
+                        gtype = guard_type(cname, args)
+                        guards['type' if gtype else guard_class(cname)] += ic_run
+                        if gtype and args and omitted_now(ic, args[0], gtype):
+                            guards['type-omitted'] += ic_run
         for label in labels:
             m[label]['totals'].update(rows)
             m[label]['op_runs'].update(op_runs)

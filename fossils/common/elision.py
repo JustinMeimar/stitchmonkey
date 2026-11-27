@@ -26,7 +26,10 @@ the loop is entered, counted as "hoisted_checks". This needs the counts of
 loop entries, so launches without block counts have no hoist tier.
 
 Guard runs, and those left out, are also counted by how many loops the IC op
-is in.
+is in. Launches whose compile events log the types the stack inputs of inline
+stubs were known to have also count, as "omitted_now", the runs of the type
+guards that the compiler left out of inline stubs for them, and as
+"omitted_now_kept" those of them the tier doesn't leave out.
 
 Facts are about values: which op produced each stack value and which value
 each local holds are tracked through the bytecode, with a phi value where
@@ -54,7 +57,7 @@ import itertools
 import multiprocessing
 
 from flow import Script as Flow
-from mono_anatomy import (IC_DISPOSITION, IC_ENTRY, IC_OPS, IC_PC, IC_STUBS, JOF_JUMP,
+from mono_anatomy import (IC_DISPOSITION, IC_ENTRY, IC_INPUT_TYPES, IC_OPS, IC_PC, IC_STUBS, JOF_JUMP,
                           JOF_TYPEMASK, Counters, Tables, decode_bytecode, processes,
                           read_events, stack_uses, stub_ops)
 
@@ -467,6 +470,17 @@ def enter_loop(state, pc, loop, stable):
                     state.kill(effect, stable, key)
 
 
+def omitted_now(ic, operand, gtype):
+    """Whether the compiler left the type guard on the input operand out of
+    the inline stub of the IC, knowing the input's type."""
+    if ic[IC_DISPOSITION] != 'inline' or len(ic) <= IC_INPUT_TYPES:
+        return False
+    types = bytes.fromhex(ic[IC_INPUT_TYPES])
+    if operand >= len(types):
+        return False
+    return gtype in SATISFIES.get(VALUE_TYPES.get(types[operand]), ())
+
+
 def slot_value(state, key):
     return ('this',) if key == ('this',) else state.local(key)
 
@@ -572,6 +586,7 @@ def analyze(script, tier, m, label, speculated=None, found=None, broken=None):
                     source = operands[operand]
                     gtype = guard_type(cname, args)
                     reason = None
+                    omitted = gtype is not None and omitted_now(ic, operand, gtype)
                     if gtype is not None:
                         known = state.types.get(source)
                         if known is not None and gtype in SATISFIES.get(known, ()):
@@ -586,6 +601,10 @@ def analyze(script, tier, m, label, speculated=None, found=None, broken=None):
                         reason = state.fact(fact)
                         if reason is None:
                             state.add_fact(fact, guard_class(cname))
+                    if omitted:
+                        counts['omitted_now'] += runs
+                        if not reason:
+                            counts['omitted_now_kept'] += runs
                     if reason:
                         counts[f'left_out:{reason}'] += runs
                         m[f'{label}/{tier}/left_out_by_guard'][cname] += runs
