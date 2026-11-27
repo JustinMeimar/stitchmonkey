@@ -16,10 +16,21 @@ A version (build commit) has up to two parts, each from its own fossil:
 scores from the plain runs of the suite's fossil, and a profile (code bytes,
 compile time, compiles and perf counts by code range, for the whole run or a
 selected workload, in the shape `fossils/common/anatomy.py` describes) from the
-instrumented runs of its anatomy fossil (Octane 1-5, Speedometer 3 1-4,
-JetStream 3 1-6). The
-page shows whichever parts a version has; instrumented runs never supply
-scores. Analysis outputs are cached in `~/.cache/stitchmonkey-dashboard`.
+instrumented perf runs of its anatomy fossil (Octane 1-5, Speedometer 3 1-4,
+JetStream 3 1-6). The page shows whichever parts a version has; instrumented
+runs never supply scores. Analysis outputs are cached in
+`~/.cache/stitchmonkey-dashboard`, keyed by the analysis script, the common
+modules it imports and the observation, so editing a module only re-analyzes
+what imports it. A cold sync prints a line per analysis it runs.
+
+The six fossils are fixed in `SUITES` in `build.py`; everything else is read
+from their records. What a record ran with (engine, Ion and JIT hints on or
+off) comes from the flags in its output through `fossils/common/variant.py`,
+never from its variant name, so a new variant needs no dashboard change. Each
+configuration (what both engines' runs turned off) is a choice on the page,
+and a version is listed in each configuration where it has runs of both
+engines. `build.py`'s docstring describes its three stages: index, analyze,
+assemble.
 
 The page is compiled from the fossil records, so adding a result is only
 burying the fossil runs (each runner records the Firefox commit and branch).

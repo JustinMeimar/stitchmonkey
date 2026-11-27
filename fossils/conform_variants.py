@@ -1,29 +1,25 @@
 #!/usr/bin/env python3
-"""Names every record of the 1-x fossils after the configuration it ran with,
-read from the flags in its output: "default" or "stitchmonkey", then "-no-ion"
-and "-no-hints" for what it turned off, then the instrumentation mode of
-anatomy records. Renames the record directory and rewrites the manifest's
-variant; records already named so are left alone."""
+"""Names every record of the 1-x fossils after the configuration it ran with
+(common/variant.py), keeping the suite a fossil running several suites puts
+first, like 1-7's "octane-". Renames the record directory and rewrites the
+manifest's variant; records already named so are left alone. The dashboard
+reads what a record ran with from its output, so this only keeps names
+truthful, and the same on every machine for `just pull`."""
 import json
 from pathlib import Path
 import sys
 
 FOSSILS = Path(__file__).resolve().parent
-ION_OFF = ('--no-ion', 'javascript.options.ion=false')
-HINTS_OFF = ('--disable-jithints', 'javascript.options.jithints=false')
-MONO = ('--baseline-mono', 'JIT_OPTION_baselineMono=true')
-MODES = ('counted', 'perf')
+sys.path.insert(0, str(FOSSILS / 'common'))
+from variant import name, ran_with
+
+SUITES = ('octane', 'sp3', 'js3')
 
 
 def variant(record, old):
-    output = json.dumps(json.loads((record / 'results.json').read_text())['observations'])
-    name = 'stitchmonkey' if any(flag in output for flag in MONO) else 'default'
-    if any(flag in output for flag in ION_OFF):
-        name += '-no-ion'
-    if any(flag in output for flag in HINTS_OFF):
-        name += '-no-hints'
-    mode = next((mode for mode in MODES if old.endswith(f'-{mode}')), None)
-    return f'{name}-{mode}' if mode else name
+    observations = json.loads((record / 'results.json').read_text())['observations']
+    suite = next((f'{suite}-' for suite in SUITES if old.startswith(f'{suite}-')), '')
+    return suite + name(ran_with(observations, old))
 
 
 def main():

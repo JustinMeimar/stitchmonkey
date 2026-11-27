@@ -27,10 +27,12 @@ setInterval(async () => {
 
 
 def signature():
-    """What a sync reads: each record directory and every script and source,
-    by modification time."""
-    paths = [*build.FOSSILS.glob('*/records/*'), *build.FOSSILS.glob('*/*.py'),
-             *build.FOSSILS.glob('*/*.toml'), *build.FOSSILS.glob('common/*.py'),
+    """What a sync reads: the six fossils' record directories and scripts,
+    the common modules and the dashboard's sources, by modification time."""
+    fossils = [build.FOSSILS / name for name in build.FOSSIL_NAMES]
+    paths = [*(path for fossil in fossils for path in fossil.glob('records/*')),
+             *(path for fossil in fossils for path in fossil.glob('*.py')),
+             *build.COMMON.glob('*.py'),
              *(build.HERE / name for name in ('build.py', 'template.html', 'versions.toml'))]
     return sorted((str(path), path.stat().st_mtime_ns) for path in paths if path.exists())
 
@@ -55,6 +57,7 @@ def watch(page):
             seen = current
             print(time.strftime('%H:%M:%S'), 'syncing', flush=True)
             try:
+                importlib.reload(build.sys.modules["variant"])
                 importlib.reload(build)
                 page.update(build.render(build.sync(), RELOAD))
             except Exception:

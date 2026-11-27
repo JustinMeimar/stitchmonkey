@@ -1,20 +1,33 @@
 #!/usr/bin/env python3
-"""The StitchMonkey dashboard's compiler. `sync` reads the fused-stub fossils'
-records into one entry per suite and Firefox version that has runs: the
-scores of its plain runs and, where a suite has an anatomy fossil, the
-anatomy of its instrumented runs. `export` syncs and writes the standalone
-index.html, with data and fonts inlined so it can be copied anywhere as a
-single file. Versions are described by their commit's subject unless
-versions.toml says otherwise. Analysis outputs are cached by the analysis
-scripts and the observation they read.
+"""The StitchMonkey dashboard's compiler. `sync` reads the six fused-stub
+fossils' records into the dashboard's data and `export` also writes the
+standalone index.html, with data and fonts inlined so it can be copied
+anywhere as a single file.
+
+A sync has three stages:
+
+  index     Each record becomes a Run: its fossil, machine and Firefox
+            version, and what it ran with (fossils/common/variant.py), read
+            from its output rather than its name.
+  analyze   Each observation of the runs shown goes through its fossil's
+            analysis script. Outputs are cached by the script, the common
+            modules it imports and the observation.
+  assemble  Per suite, one entry per version and configuration (what the
+            runs turned off: Ion, JIT hints) that has default and StitchMonkey
+            runs: the scores of its plain runs and the profile (anatomy) of
+            its instrumented perf runs, each from its own fossil and the
+            latest record of each engine.
 
 A version is a build commit measured on one machine. A record is analyzed
 only on the machine that took it, since its raw logs and perf data stay
 there; another machine's records count only once their analyses are in the
-cache (`just pull`)."""
+cache (`just pull`). Versions are described by their commit's subject
+unless versions.toml says otherwise."""
 import argparse
+import ast
 import base64
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from datetime import datetime
 import hashlib
 import json
@@ -31,6 +44,10 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 FIREFOX = Path(os.environ.get('FIREFOX_ROOT', HERE.parent.parent / 'firefox'))
 FOSSILS = HERE.parent / 'fossils'
+COMMON = FOSSILS / 'common'
+sys.path.insert(0, str(COMMON))
+from variant import config, name, ran_with  # noqa: E402
+
 CACHE = Path.home() / '.cache/stitchmonkey-dashboard'
 DATA = CACHE / 'data.json'
 JOBS = 4
@@ -48,22 +65,45 @@ MACHINES = {
 }
 ZONE = ZoneInfo('America/Edmonton')
 HOST = next((key for key, machine in MACHINES.items() if str(HERE).startswith(machine['root'])), None)
-ROLES = {'default-no-ion-no-hints': 'base', 'stitchmonkey-no-ion-no-hints': 'mono'}
+# The six fossils: per suite, plain runs for scores and an anatomy fossil's
+# perf runs for the profile. `rows` and `total` name the score analysis's
+# per-benchmark scores and total time.
 SUITES = {
-    'octane': {'fossil': '1-1-baseline-fused-stub-octane', 'unit': 'score',
-               'lower': False, 'rows': 'benchmarks',
-               'anatomy': {'fossil': '1-5-baseline-fused-stub-octane-anatomy', 'analysis': 'anatomy.py',
-                           'roles': {'default-no-ion-no-hints-perf': 'base', 'stitchmonkey-no-ion-no-hints-perf': 'mono'}}},
-    'js3': {'fossil': '1-3-baseline-fused-stub-js3', 'unit': 'score',
-            'lower': False, 'rows': 'benchmarks',
-            'anatomy': {'fossil': '1-6-baseline-fused-stub-js3-anatomy', 'analysis': 'anatomy.py',
-                        'roles': {'default-no-ion-no-hints-perf': 'base', 'stitchmonkey-no-ion-no-hints-perf': 'mono'}}},
-    'sp3': {'fossil': '1-2-baseline-fused-stub-speedometer3', 'unit': 'ms',
-            'lower': True, 'rows': 'workloads_ms', 'total': 'total_ms',
-            'anatomy': {'fossil': '1-4-baseline-fused-stub-sp3-anatomy', 'analysis': 'anatomy.py',
-                        'roles': {'default-no-ion-no-hints-perf': 'base', 'stitchmonkey-no-ion-no-hints-perf': 'mono'}}},
+    'octane': {'scores': '1-1-baseline-fused-stub-octane', 'anatomy': '1-5-baseline-fused-stub-octane-anatomy',
+               'unit': 'score', 'lower': False, 'rows': 'benchmarks'},
+    'js3': {'scores': '1-3-baseline-fused-stub-js3', 'anatomy': '1-6-baseline-fused-stub-js3-anatomy',
+            'unit': 'score', 'lower': False, 'rows': 'benchmarks'},
+    'sp3': {'scores': '1-2-baseline-fused-stub-speedometer3', 'anatomy': '1-4-baseline-fused-stub-sp3-anatomy',
+            'unit': 'ms', 'lower': True, 'rows': 'workloads_ms', 'total': 'total_ms'},
 }
+FOSSIL_NAMES = [suite[part] for suite in SUITES.values() for part in ('scores', 'anatomy')]
+# Each part: its analysis script and the instrumentation mode of its runs.
+PARTS = {'scores': {'analysis': 'analyze.py', 'mode': None},
+         'anatomy': {'analysis': 'anatomy.py', 'mode': 'perf'}}
+# Configurations, as common/variant.py names them, the paper's first.
+CONFIGS = {'no-ion-no-hints': 'Ion off · hints off', 'no-ion': 'Ion off',
+           'no-hints': 'Hints off', 'as-configured': 'Ion · hints on'}
+# The page's names for the engines.
+ROLES = {'default': 'base', 'stitchmonkey': 'mono'}
 
+
+@dataclass
+class Run:
+    """One record, indexed but not analyzed."""
+    fossil: str
+    path: Path
+    time: datetime
+    machine: str | None
+    version: tuple[str, str] | None  # (commit, branch), None when unknown here
+    engine: str
+    config: str
+    mode: str | None
+    variant: str  # the variant of what it ran with
+    setup: str  # how its machine was set up, in brief
+    observations: list
+
+
+# Index
 
 def head_history():
     """(time, commit, branch) for each entry of the Firefox HEAD reflog, oldest
@@ -80,12 +120,6 @@ def head_history():
     return history
 
 
-def subject(commit):
-    out = subprocess.run(['git', '-C', str(FIREFOX), 'log', '-1', '--format=%s', commit],
-                         capture_output=True, text=True)
-    return out.stdout.strip()
-
-
 def version_at(history, time):
     entries = [entry for entry in history if entry[0] <= time]
     return entries[-1][1:] if entries else None
@@ -96,8 +130,7 @@ def machine_of(manifest):
                  if machine['root'] in manifest['command']), None)
 
 
-def config(manifest):
-    """How the record's machine was set up for it, in brief."""
+def setup(manifest):
     cpu = manifest.get('cpu', {})
     return ', '.join(filter(None, [
         f"Linux {manifest['kernel']}" if 'kernel' in manifest else '',
@@ -106,26 +139,108 @@ def config(manifest):
         f"boost {'on' if cpu['boost'] else 'off'}" if 'boost' in cpu else '']))
 
 
-def analyze(spec, observation, local=True):
-    """The analysis of an observation, from the cache, or by running it when
-    the record is this machine's; None when it can't be had here."""
-    script = FOSSILS / spec['fossil'] / spec.get('analysis', 'analyze.py')
-    stdin = json.dumps(observation)
-    key = hashlib.sha256(script.read_bytes())
-    for module in sorted((FOSSILS / 'common').glob('*.py')):
-        key.update(module.read_bytes())
-    key.update(stdin.encode())
-    cached = CACHE / f'{key.hexdigest()}.json'
-    if cached.exists():
-        return json.loads(cached.read_text())
-    if not local:
-        return None
-    out = subprocess.run([str(script)], input=stdin,
-                         capture_output=True, text=True, check=True).stdout
-    CACHE.mkdir(parents=True, exist_ok=True)
-    cached.write_text(out)
-    return json.loads(out)
+def index(fossil, history):
+    """The Runs of a fossil's records."""
+    runs = []
+    records = FOSSILS / fossil / 'records'
+    for record in sorted(records.iterdir()) if records.exists() else []:
+        manifest = json.loads((record / 'manifest.json').read_text())
+        observations = json.loads((record / 'results.json').read_text())['observations']
+        ran = ran_with(observations, manifest['variant'])
+        reported = json.loads(observations[0]['stdout'][-1]).get('firefox')
+        machine = machine_of(manifest)
+        zone = ZoneInfo(MACHINES[machine]['zone']) if machine else ZONE
+        time = datetime.fromisoformat(manifest['timestamp'][:26]).replace(tzinfo=zone).astimezone(ZONE)
+        # Only this machine's reflog can date the records that didn't report.
+        version = ((reported['commit'], reported['branch']) if reported
+                   else version_at(history, time.timestamp()) if machine == HOST else None)
+        runs.append(Run(fossil, record, time, machine, version, ran['engine'], config(ran),
+                        ran['mode'], name(ran), setup(manifest), observations))
+    return runs
 
+
+def pairs(runs, mode, hidden):
+    """{(commit, branch, machine, config): {role: Run}} of the runs of a mode
+    whose version is known and not hidden, the latest of each engine, where
+    both engines ran."""
+    found = {}
+    for run in runs:
+        if run.mode == mode and run.version and run.version not in hidden:
+            found.setdefault((*run.version, run.machine, run.config), {})[ROLES[run.engine]] = run
+    return {key: roles for key, roles in found.items() if len(roles) == len(ROLES)}
+
+
+# Analyze
+
+def imported(script, seen=None):
+    """The script and the modules it imports from common/ or its own
+    directory, as the scripts put common/ first on their path."""
+    seen = seen if seen is not None else set()
+    seen.add(script)
+    names = set()
+    for node in ast.walk(ast.parse(script.read_text())):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split('.')[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split('.')[0])
+    for module in sorted(names):
+        path = next((path for path in (COMMON / f'{module}.py', script.parent / f'{module}.py')
+                     if path.exists() and path != script), None)
+        if path and path not in seen:
+            imported(path, seen)
+    return seen
+
+
+_digests = {}
+
+
+def digest(script):
+    """A hash of the script and every module it imports."""
+    if script not in _digests:
+        key = hashlib.sha256()
+        for path in sorted(imported(script)):
+            key.update(path.read_bytes())
+        _digests[script] = key.hexdigest()
+    return _digests[script]
+
+
+def cached(script, stdin):
+    key = hashlib.sha256((digest(script) + stdin).encode()).hexdigest()
+    return CACHE / f'{key}.json'
+
+
+def analyze_all(jobs):
+    """{(script, observation index, Run path): output} of jobs of (script,
+    Run, observation index), from the cache, or by running those of this
+    machine's records that aren't, with progress on stderr. Jobs that can't
+    be had here are left out."""
+    results, todo = {}, []
+    for script, run, i in jobs:
+        stdin = json.dumps(run.observations[i])
+        path = cached(script, stdin)
+        if path.exists():
+            results[script, i, run.path] = json.loads(path.read_text())
+        elif run.machine == HOST:
+            todo.append((script, run, i, stdin, path))
+
+    def work(job):
+        script, run, i, stdin, path = job
+        out = subprocess.run([str(script)], input=stdin, capture_output=True, text=True, check=True).stdout
+        path.write_text(out)
+        return job, json.loads(out)
+
+    if todo:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with ThreadPoolExecutor(JOBS) as pool:
+            for done, future in enumerate(as_completed([pool.submit(work, job) for job in todo]), 1):
+                (script, run, i, _, _), out = future.result()
+                results[script, i, run.path] = out
+                print(f'analyzed {done}/{len(todo)}: {run.fossil}/{run.path.name} #{i}',
+                      file=sys.stderr, flush=True)
+    return results
+
+
+# Assemble
 
 def summarize(values):
     return [statistics.mean(values), statistics.stdev(values) if len(values) > 1 else 0.0]
@@ -144,110 +259,100 @@ def summarize_tree(trees):
     return result
 
 
-def version_runs(fossil, roles_of, hidden, history):
-    """{(commit, branch, machine): {role: (time, record, observations,
-    manifest)}} of a fossil's records of versions that aren't hidden, the
-    latest record of each role."""
-    runs = {}
-    records = FOSSILS / fossil / 'records'
-    for record in sorted(records.iterdir()) if records.exists() else []:
-        manifest = json.loads((record / 'manifest.json').read_text())
-        role = roles_of.get(manifest['variant'])
-        if not role:
-            continue
-        observations = json.loads((record / 'results.json').read_text())['observations']
-        reported = json.loads(observations[0]['stdout'][-1]).get('firefox')
-        machine = machine_of(manifest)
-        zone = ZoneInfo(MACHINES[machine]['zone']) if machine else ZONE
-        timestamp = datetime.fromisoformat(manifest['timestamp'][:26]).replace(tzinfo=zone).astimezone(ZONE)
-        # Only this machine's reflog can date the records that didn't report.
-        version = ((reported['commit'], reported['branch']) if reported
-                   else version_at(history, timestamp.timestamp()) if machine == HOST else None)
-        if version and version not in hidden:
-            runs.setdefault((*version, machine), {})[role] = (timestamp, record, observations, manifest)
-    return {version: roles for version, roles in runs.items() if len(roles) == len(roles_of)}
+def part(roles, outputs):
+    """What every part has: where and when it was run, and how many runs."""
+    latest = max(roles.values(), key=lambda run: run.time)
+    return {'fossil': latest.fossil,
+            'date': latest.time.strftime('%Y-%m-%d %H:%M'),
+            'records': {role: run.path.name for role, run in roles.items()},
+            'variants': {role: run.variant for role, run in roles.items()},
+            'setup': latest.setup,
+            'n': min(len(outs) for outs in outputs.values())}
 
 
-def skipped(fossil, version):
-    print(f'{fossil}: skipped {version[1]}@{version[0]} on {version[2]}, '
-          'not analyzed here (just pull)', file=sys.stderr)
-
-
-def part(fossil, roles):
-    """What a version's part has whichever its kind: where and when it was run."""
-    manifest = max(roles.values(), key=lambda run: run[0])[3]
-    return {'fossil': fossil,
-            'date': max(run[0] for run in roles.values()).strftime('%Y-%m-%d %H:%M'),
-            'records': {role: run[1].name for role, run in roles.items()},
-            'config': config(manifest)}
-
-
-def anatomies(spec, runs):
-    """{version: anatomy entry} of an anatomy fossil's runs."""
-    jobs = [(version, role, observation) for version, roles in runs.items()
-            for role, (_, _, observations, _) in roles.items() for observation in observations]
-    with ThreadPoolExecutor(JOBS) as pool:
-        trees = list(pool.map(lambda job: analyze(spec, job[2], job[0][2] == HOST), jobs))
-    result = {}
-    for version, roles in runs.items():
-        if any(tree is None for (v, _, _), tree in zip(jobs, trees) if v == version):
-            skipped(spec['fossil'], version)
-            continue
-        entry = {**part(spec['fossil'], roles),
-                 'variants': {role: variant for variant, role in spec['roles'].items()}}
-        for role in roles:
-            mine = [tree for (v, r, _), tree in zip(jobs, trees) if (v, r) == (version, role)]
-            entry['n'] = min(entry.get('n', len(mine)), len(mine))
-            entry[role] = summarize_tree(mine)
-        result[version] = entry
-    return result
-
-
-def scores(spec, version, roles, roles_of):
-    metrics = {role: [analyze(spec, o, version[2] == HOST) for o in observations]
-               for role, (_, _, observations, _) in roles.items()}
-    if any(m is None for ms in metrics.values() for m in ms):
-        skipped(spec['fossil'], version)
-        return None
-    names = sorted(metrics['base'][0][spec['rows']])
-    entry = {
-        **part(spec['fossil'], roles),
-        'n': min(len(m) for m in metrics.values()),
-        'variants': {role: variant for variant, role in roles_of.items()},
-        'summary': {role: summarize([m['score'] for m in ms]) for role, ms in metrics.items()},
-        'rows': [{'name': name, **{role: summarize([m[spec['rows']][name] for m in ms])
-                                   for role, ms in metrics.items()}}
-                 for name in names],
-    }
+def scores(spec, roles, outputs):
+    names = sorted(outputs['base'][0][spec['rows']])
+    entry = {**part(roles, outputs),
+             'summary': {role: summarize([m['score'] for m in ms]) for role, ms in outputs.items()},
+             'rows': [{'name': name, **{role: summarize([m[spec['rows']][name] for m in ms])
+                                        for role, ms in outputs.items()}}
+                      for name in names]}
     if 'total' in spec:
-        entry['total'] = {role: summarize([m[spec['total']] for m in ms])
-                          for role, ms in metrics.items()}
+        entry['total'] = {role: summarize([m[spec['total']] for m in ms]) for role, ms in outputs.items()}
     return entry
 
 
-def suite_versions(spec, versions, history):
-    """The suite's entries, newest first: each listed version with plain runs
-    or an anatomy, with the scores of its plain runs and the anatomy of its
-    instrumented runs, each from its own fossil."""
-    roles_of = spec.get('roles', ROLES)
-    hidden = {version for version, listed in versions.items() if listed.get('hide')}
-    found = {}
-    for version, roles in version_runs(spec['fossil'], roles_of, hidden, history).items():
-        entry = scores(spec, version, roles, roles_of)
-        if entry:
-            found[version] = {'scores': entry}
-    if 'anatomy' in spec:
-        anatomy = spec['anatomy']
-        runs = version_runs(anatomy['fossil'], anatomy['roles'], hidden, history)
-        for version, entry in anatomies(anatomy, runs).items():
-            found.setdefault(version, {})['anatomy'] = entry
-    entries = [{'commit': version[0], 'branch': version[1], 'machine': version[2],
-                'description': (versions.get(version[:2], {}).get('description')
-                                or subject(version[0])),
-                'date': max(part['date'] for part in parts.values()), **parts}
-               for version, parts in found.items()]
-    return sorted(entries, key=lambda entry: entry['date'], reverse=True)
+def anatomy(spec, roles, outputs):
+    return {**part(roles, outputs), **{role: summarize_tree(ms) for role, ms in outputs.items()}}
 
+
+ASSEMBLE = {'scores': scores, 'anatomy': anatomy}
+
+
+def subject(commit):
+    out = subprocess.run(['git', '-C', str(FIREFOX), 'log', '-1', '--format=%s', commit],
+                         capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+def sync():
+    """Reads the records into the dashboard's data, writes it to DATA and
+    returns it."""
+    listed = tomllib.loads((HERE / 'versions.toml').read_text()).get('version', [])
+    versions = {(v['commit'], v['branch']): v for v in listed}
+    hidden = {version for version, v in versions.items() if v.get('hide')}
+    history = head_history()
+
+    # Index, and pair each suite's runs by version and configuration.
+    found = {}  # (suite, part, key) -> {role: Run}
+    for suite, spec in SUITES.items():
+        for kind, how in PARTS.items():
+            for key, roles in pairs(index(spec[kind], history), how['mode'], hidden).items():
+                found[suite, kind, key] = roles
+
+    # Analyze every observation of the paired runs.
+    jobs = [(FOSSILS / run.fossil / PARTS[kind]['analysis'], run, i)
+            for (_, kind, _), roles in found.items() for run in roles.values()
+            for i in range(len(run.observations))]
+    results = analyze_all(jobs)
+
+    # Assemble one entry per suite, version and configuration.
+    data = {'machines': {key: {'label': machine['label'], 'about': machine['about']}
+                         for key, machine in MACHINES.items()},
+            'configs': CONFIGS}
+    for suite, spec in SUITES.items():
+        entries = {}
+        for (s, kind, key), roles in found.items():
+            if s != suite:
+                continue
+            script = FOSSILS / spec[kind] / PARTS[kind]['analysis']
+            outputs = {role: [results.get((script, i, run.path)) for i in range(len(run.observations))]
+                       for role, run in roles.items()}
+            if any(out is None for outs in outputs.values() for out in outs):
+                commit, branch, machine, cfg = key
+                print(f'{spec[kind]}: skipped {branch}@{commit} {cfg} on {machine}, '
+                      'not analyzed here (just pull)', file=sys.stderr)
+                continue
+            entries.setdefault(key, {})[kind] = ASSEMBLE[kind](spec, roles, outputs)
+        data[suite] = {'fossil': spec['scores'], 'anatomy': spec['anatomy'],
+                       'unit': spec['unit'], 'lower': spec['lower'],
+                       'versions': sorted(
+                           ({'commit': commit, 'branch': branch, 'machine': machine, 'config': cfg,
+                             'description': (versions.get((commit, branch), {}).get('description')
+                                             or subject(commit)),
+                             'date': max(p['date'] for p in parts.values()), **parts}
+                            for (commit, branch, machine, cfg), parts in entries.items()),
+                           key=lambda entry: entry['date'], reverse=True)}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    DATA.write_text(json.dumps(data))
+    for suite in SUITES:
+        print(suite, ', '.join(f"{v['branch']}@{v['commit']} {v['config']} on {v['machine']} ("
+                               + ', '.join(f"{p} n={v[p]['n']}" for p in PARTS if p in v) + ')'
+                               for v in data[suite]['versions']))
+    return data
+
+
+# Export
 
 def fetch(url):
     # Google Fonts serves woff2 only to user agents it knows support it.
@@ -276,32 +381,6 @@ def font_faces():
         css.write_text('\n'.join(rules) + '\n')
     return re.sub(r'url\((\S+?\.woff2)\)', lambda m: 'url(data:font/woff2;base64,'
                   + base64.b64encode((FONTS / m[1]).read_bytes()).decode() + ')', css.read_text())
-
-
-def sync():
-    """Reads the records into the dashboard's data, writes it to DATA and
-    returns it."""
-    listed = tomllib.loads((HERE / 'versions.toml').read_text()).get('version', [])
-    versions = {(v['commit'], v['branch']): v for v in listed}
-    history = head_history()
-    data = {'machines': {key: {'label': machine['label'], 'about': machine['about']}
-                         for key, machine in MACHINES.items()}}
-    for key, spec in SUITES.items():
-        entries = suite_versions(spec, versions, history)
-        data[key] = {'fossil': spec['fossil'], 'unit': spec['unit'], 'lower': spec['lower'],
-                     'versions': entries}
-        if 'anatomy' in spec:
-            data[key]['anatomy'] = spec['anatomy']['fossil']
-    CACHE.mkdir(parents=True, exist_ok=True)
-    DATA.write_text(json.dumps(data))
-    for key, suite in data.items():
-        if key == 'machines':
-            continue
-        print(key, ', '.join(f"{v['branch']}@{v['commit']} on {v['machine']} ("
-                             + ', '.join(f"{part} n={v[part]['n']}" for part in ('scores', 'anatomy')
-                                         if part in v) + ')'
-                             for v in suite['versions']))
-    return data
 
 
 def render(data, extra=''):
