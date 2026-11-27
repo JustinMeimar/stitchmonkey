@@ -119,6 +119,7 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
 .key .t, .pbar .t { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .key .n, .pbar .n { background: var(--accent); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+.stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 0; min-width: 0; }
 .card header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 0 14px 8px; }
 .card h3 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0; }
@@ -128,7 +129,12 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
 .prow .name { font-family: var(--body); font-size: 12.5px; }
 .prow.phead { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin-bottom: 2px; }
 .prow.phead .num { font-family: var(--body); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-#anatTiles .stat .v { font-size: 19px; }
+#anatTiles .stat .v { font-size: 19px; margin-bottom: 4px; }
+.pair { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pair i { flex: none; width: 12px; height: 4px; border-radius: 1px; }
+.pair.t { color: var(--muted); } .pair.t i { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.pair.n i { background: var(--accent); }
+.key .arrow { color: var(--muted); margin-right: 14px; }
 .prow.tot .name, .prow.tot .num { font-weight: 500; }
 .prow.tot { border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-bottom: 2px; }
 .prow .num.flat { color: var(--muted); }
@@ -475,7 +481,7 @@ function renderAnatomy(key, A, B) {
   $("anatSub").textContent = `${how}, ${name ?? "all workloads"}. For where time and bytes go, not for speed.`;
   $("anatSub").title = `From the instrumented perf runs of ${a.fossil}, a different fossil than the scores, matched by build and machine (n = ${a.n}, run ${a.date}). Instrumentation inflates native time. Summed over each run`
     + (name ? "; a workload counts from the first IC attach or Baseline compile in its scripts until the next workload's, so its loading and teardown count too." : ".");
-  $("anatKey").innerHTML = `<span class="key"><i class="t"></i>${anatLabels[0]}</span><span class="key"><i class="n"></i>${anatLabels[1]}</span>`;
+  $("anatKey").innerHTML = `<span class="key"><i class="t"></i>${anatLabels[0]}</span><span class="key arrow">→</span><span class="key"><i class="n"></i>${anatLabels[1]}</span>`;
   const T = name ? then.workloads[name] ?? {} : then.total, N = name ? now.workloads[name] ?? {} : now.total;
   const p = (x, ev) => m0(x.perf?.[ev]?.total);
   const per = (x, ev, by) => p(x, by) ? p(x, ev) / p(x, by) : 0;
@@ -484,7 +490,9 @@ function renderAnatomy(key, A, B) {
   const tiles = [];
   const tile = (k, t, n, show, lower, tip) => {
     const tone = t > 0 ? ((lower ? n <= t : n >= t) ? "gain" : "loss") : "";
-    tiles.push(`<div class="stat" title="${esc(tip)}"><span class="k">${k}</span><span class="v">${show(n)}</span><span class="d"><span class="${tone}">${change(t, n)}</span> from ${show(t)}</span></div>`);
+    tiles.push(`<div class="stat" title="${esc(`${tip}\n${anatLabels[0]}: ${show(t)}\n${anatLabels[1]}: ${show(n)}`)}"><span class="k">${k}</span>`
+      + `<span class="v ${tone}">${change(t, n)}</span>`
+      + `<span class="pair t"><i></i>${show(t)}</span><span class="pair n"><i></i>${show(n)}</span></div>`);
   };
   if (T.perf || N.perf) {
     tile("Cycles", p(T, "cycles"), p(N, "cycles"), si, true, "User-space cycles of the benchmark's main thread");
@@ -502,9 +510,11 @@ function renderAnatomy(key, A, B) {
     `<button type="button" data-event="${k}" aria-pressed="${k === perfEvent}">${l}</button>`).join("")}</div>`;
   $("anatCards").innerHTML =
     card(`${EVENTS.find(e => e[0] === perfEvent)[1]} by code`, RANGES, T.perf?.[perfEvent], N.perf?.[perfEvent], v => si(v), seg)
+    + `<div class="stack">`
     + card("Baseline code bytes", BYTES, T.code_bytes, N.code_bytes, v => si(v, "B"))
     + card("Baseline compile time", NS, T.compile_ns, N.compile_ns, ms)
-    + card("Baseline compiles", WHYS, T.compiles, N.compiles, v => v.toFixed(0));
+    + card("Baseline compiles", WHYS, T.compiles, N.compiles, v => v.toFixed(0))
+    + `</div>`;
   $("anatCards").querySelectorAll("[data-event]").forEach(b => b.addEventListener("click", () => { perfEvent = b.dataset.event; render(); }));
 }
 
