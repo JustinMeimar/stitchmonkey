@@ -1,0 +1,19 @@
+name = "1-7-baseline-fused-stub-flow"
+description = "Octane, Speedometer 3 and JetStream 3 with monomorphic Baseline code that fuses stubs making no calls inline, as configured and with Ion off and JIT hints off, counted: entries of Baseline code, runs of its IC ops and entries of its basic blocks, for the control and value flow analyses that size optimizations across blocks."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = false
+
+[variants]
+octane-stitchmonkey-counted = "record.py"
+octane-stitchmonkey-no-ion-no-hints-counted = "record.py"
+sp3-stitchmonkey-counted = "record.py"
+sp3-stitchmonkey-no-ion-no-hints-counted = "record.py"
+js3-stitchmonkey-counted = "record.py"
+js3-stitchmonkey-no-ion-no-hints-counted = "record.py"
+
+[analyses]
+totals = "totals.py"
+loops = "loops.py"
+inputs = "inputs.py"
+elision = "elision.py"
