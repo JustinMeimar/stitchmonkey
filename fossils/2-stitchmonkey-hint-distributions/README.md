@@ -45,6 +45,12 @@ direnv exec ~/spidermonkey fossil bury 2-stitchmonkey-hint-distributions --proje
   and monomorphic code and linked Ion code, the warm-ups spent before
   Baseline code, and the entries and IC runs of their Baseline code, split
   into monomorphic and not. See the docstring.
+- `exits`: monomorphic compiles by properties of their script seen at
+  compile time (bytecode size, IC ops by how they were emitted, loops,
+  warm-up count, attaches, time since the last attach, recompiles, off
+  thread, workload), binned by deciles of the compiles, with how many
+  exited and were discarded. It reads only events older fossils already
+  have, so it also runs on 1-4's counted records. See the docstring.
 
 Warm-up counts count calls and loop iterations, and stop growing in Ion
 code. The counters count runs of Baseline code only.

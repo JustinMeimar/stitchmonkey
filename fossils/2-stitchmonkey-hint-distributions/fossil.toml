@@ -10,3 +10,4 @@ stitchmonkey-counted = "record.py"
 
 [analyses]
 distributions = "distributions.py"
+exits = "exits.py"
