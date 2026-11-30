@@ -1,0 +1,12 @@
+name = "2-stitchmonkey-hint-distributions"
+description = "Speedometer 3 in the browser as configured, with and without monomorphic Baseline code, instrumented: each JitScript's warm-up count when its script compiled Baseline code, linked Ion code and released it, whether it had a monomorphic hint, and the entries and IC runs of its Baseline code."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = true
+
+[variants]
+default-counted = "record.py"
+stitchmonkey-counted = "record.py"
+
+[analyses]
+distributions = "distributions.py"
