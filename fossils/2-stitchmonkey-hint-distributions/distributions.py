@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""JitScript lifetimes of one counted launch by the warm-up count their
-script reached, in bins of BIN. A lifetime runs from the creation of a
+"""JitScript lifetimes of one counted launch, in bins of BIN: those that
+never linked Ion code (no_ion) by the warm-up count their script reached,
+and those that did (ion) by the warm-up count when they first linked it, as
+warm-up stops counting in Ion code. A lifetime runs from the creation of a
 JitScript to its release, or to the end of the launch, where its warm-up
 count is the last one an event showed. Per bin:
 
@@ -78,13 +80,18 @@ def lifetimes(path, benchmark):
                 lifetime['compiles'].append(
                     (event['why'] == 'mono', *counters.compile(event)))
             elif ev == 'ion':
+                if not lifetime['ion']:
+                    lifetime['ion_wu'] = event['wu']
                 lifetime['ion'] = True
                 lifetime['mono_ion'] |= bool(event['mono'])
     done.extend(by_jit.values())
 
-    bins = defaultdict(Counter)
+    bins = {'no_ion': defaultdict(Counter), 'ion': defaultdict(Counter)}
     for lifetime in done:
-        m = bins[bin_of(lifetime['wu'])]
+        if lifetime['ion']:
+            m = bins['ion'][bin_of(lifetime['ion_wu'])]
+        else:
+            m = bins['no_ion'][bin_of(lifetime['wu'])]
         m['lifetimes'] += 1
         m['alive_at_end'] += not lifetime['released']
         m['hinted'] += lifetime['hinted']
@@ -98,7 +105,8 @@ def lifetimes(path, benchmark):
             kind = 'mono' if mono else 'baseline'
             m[f'{kind}_entries'] += entries or 0
             m[f'{kind}_ic_runs'] += sum(runs) if runs else 0
-    return {'bins': {key: dict(value) for key, value in bins.items()}}
+    return {group: {key: dict(value) for key, value in group_bins.items()}
+            for group, group_bins in bins.items()}
 
 
 def main():
@@ -106,8 +114,8 @@ def main():
     report = json.loads(observation['stdout'][-1])
     result = per_process(report['stats'], lifetimes, 'speedometer3')
     order = lambda key: int(key.split('-')[0].rstrip('+'))
-    result['bins'] = {key: result['bins'][key] for key in sorted(result['bins'], key=order)}
-    print(json.dumps(result))
+    print(json.dumps({group: {key: result[group][key] for key in sorted(result[group], key=order)}
+                      for group in ('no_ion', 'ion') if group in result}))
 
 
 if __name__ == '__main__':
