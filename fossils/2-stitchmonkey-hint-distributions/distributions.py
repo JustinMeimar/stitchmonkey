@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
-"""JitScript lifetimes of one counted launch, in bins of BIN: those that
-never linked Ion code (no_ion) by the warm-up count their script reached,
-and those that did (ion) by the warm-up count when they first linked it, as
-warm-up stops counting in Ion code. A lifetime runs from the creation of a
-JitScript to its release, or to the end of the launch, where its warm-up
-count is the last one an event showed. Per bin:
-
-- lifetimes, alive_at_end: all lifetimes, and those never released.
-- hinted: created with a monomorphic hint.
-- baseline, mono: compiled Baseline code, and monomorphic code.
-- ion, mono_ion: linked Ion code, and while running monomorphic code.
-- tier: lifetimes by the furthest tier they reached, each counted once:
-  none, baseline, mono (compiled monomorphic code), and baseline_ion or
-  mono_ion when they then linked Ion code.
-- wu_at_baseline: summed warm-up counts at the first Baseline compile, the
-  warm-ups spent before Baseline code.
-- baseline_entries, baseline_ic_runs, mono_entries, mono_ic_runs: entries
-  and IC runs of the lifetime's Baseline code that is not and is monomorphic.
+"""How many JitScripts of one counted launch reached each warm-up count in
+POINTS, by the tier they were in there: interpreter (no Baseline code yet),
+baseline, mono (monomorphic Baseline code) or ion. A JitScript runs from its
+creation to its release, or to the end of the launch, reaching the last
+warm-up count an event showed. Warm-up stops counting in Ion code, so a
+JitScript that linked Ion code counts as ion at every later point. Its tier
+between Baseline compiles is that of its last compile. Also the total
+lifetimes and those created with a monomorphic hint.
 
 Browsertime's scripts are left out."""
 from collections import Counter, defaultdict
@@ -26,32 +16,31 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 from launch import per_process
-from mono_anatomy import Counters, is_harness, read_events
+from mono_anatomy import is_harness, read_events
 
-BIN = 100
-LAST_BIN = 3000
-
-
-def bin_of(wu):
-    low = min(wu // BIN * BIN, LAST_BIN)
-    return f'{low}+' if low == LAST_BIN else f'{low}-{low + BIN - 1}'
+POINTS = [0, 1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000,
+          1500, 2000, 3000, 5000, 7000, 10000, 15000, 20000, 30000, 50000, 70000, 100000]
 
 
 def new_lifetime(event):
     return {'wu': event['wu'], 'hinted': event['hint'] >= 0, 'compiles': [],
-            'wu_at_baseline': None, 'ion': False, 'mono_ion': False, 'released': False}
+            'ion': False, 'released': False}
 
 
-def tier(lifetime):
-    if not lifetime['compiles']:
-        return 'none'
-    mono = any(mono for mono, _, _ in lifetime['compiles'])
-    name = 'mono' if mono else 'baseline'
-    return f'{name}_ion' if lifetime['ion'] else name
+def tier_at(lifetime, wu):
+    if lifetime['ion'] and wu >= lifetime['ion_wu']:
+        return 'ion'
+    if wu > lifetime['wu']:
+        return None
+    current = 'interpreter'
+    for compile_wu, mono in lifetime['compiles']:
+        if compile_wu > wu:
+            break
+        current = 'mono' if mono else 'baseline'
+    return current
 
 
 def lifetimes(path, benchmark):
-    counters = Counters(path.with_suffix('.counters'))
     by_jit = {}
     by_script = {}
     done = []
@@ -75,47 +64,31 @@ def lifetimes(path, benchmark):
                 continue
             lifetime['wu'] = max(lifetime['wu'], event['wu'])
             if ev == 'compile':
-                if lifetime['wu_at_baseline'] is None:
-                    lifetime['wu_at_baseline'] = event['wu']
-                lifetime['compiles'].append(
-                    (event['why'] == 'mono', *counters.compile(event)))
+                lifetime['compiles'].append((event['wu'], event['why'] == 'mono'))
             elif ev == 'ion':
                 if not lifetime['ion']:
                     lifetime['ion_wu'] = event['wu']
                 lifetime['ion'] = True
-                lifetime['mono_ion'] |= bool(event['mono'])
     done.extend(by_jit.values())
 
-    bins = {'no_ion': defaultdict(Counter), 'ion': defaultdict(Counter)}
+    at = defaultdict(Counter)
+    totals = Counter()
     for lifetime in done:
-        if lifetime['ion']:
-            m = bins['ion'][bin_of(lifetime['ion_wu'])]
-        else:
-            m = bins['no_ion'][bin_of(lifetime['wu'])]
-        m['lifetimes'] += 1
-        m['alive_at_end'] += not lifetime['released']
-        m['hinted'] += lifetime['hinted']
-        m['baseline'] += bool(lifetime['compiles'])
-        m['mono'] += any(mono for mono, _, _ in lifetime['compiles'])
-        m['ion'] += lifetime['ion']
-        m['mono_ion'] += lifetime['mono_ion']
-        m['wu_at_baseline'] += lifetime['wu_at_baseline'] or 0
-        m[f'tier_{tier(lifetime)}'] += 1
-        for mono, entries, runs in lifetime['compiles']:
-            kind = 'mono' if mono else 'baseline'
-            m[f'{kind}_entries'] += entries or 0
-            m[f'{kind}_ic_runs'] += sum(runs) if runs else 0
-    return {group: {key: dict(value) for key, value in group_bins.items()}
-            for group, group_bins in bins.items()}
+        totals['lifetimes'] += 1
+        totals['hinted'] += lifetime['hinted']
+        for point in POINTS:
+            tier = tier_at(lifetime, point)
+            if tier:
+                at[point][tier] += 1
+    return {'totals': dict(totals), 'at': {str(p): dict(c) for p, c in at.items()}}
 
 
 def main():
     observation = json.load(sys.stdin)
     report = json.loads(observation['stdout'][-1])
     result = per_process(report['stats'], lifetimes, 'speedometer3')
-    order = lambda key: int(key.split('-')[0].rstrip('+'))
-    print(json.dumps({group: {key: result[group][key] for key in sorted(result[group], key=order)}
-                      for group in ('no_ion', 'ion') if group in result}))
+    result['at'] = {str(p): result['at'].get(str(p), {}) for p in POINTS}
+    print(json.dumps(result))
 
 
 if __name__ == '__main__':

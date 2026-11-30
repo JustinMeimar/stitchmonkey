@@ -40,12 +40,10 @@ direnv exec ~/spidermonkey fossil bury 2-stitchmonkey-hint-distributions --proje
 
 ## Analyses
 
-- `distributions`: JitScript lifetimes in bins of 100 up to 3000, those
-  that never linked Ion code by the warm-up count their script reached, and
-  those that did by the warm-up count when they first linked it: how many had a hint, compiled Baseline
-  and monomorphic code and linked Ion code, the warm-ups spent before
-  Baseline code, and the entries and IC runs of their Baseline code, split
-  into monomorphic and not. See the docstring.
+- `distributions`: how many JitScripts reached each of a series of warm-up
+  counts, by the tier they were in there (interpreter, Baseline,
+  monomorphic Baseline or Ion), with Ion counted from its first link on.
+  See the docstring.
 - `exits`: monomorphic compiles by properties of their script seen at
   compile time (bytecode size, IC ops by how they were emitted, loops,
   warm-up count, attaches, time since the last attach, recompiles, off
