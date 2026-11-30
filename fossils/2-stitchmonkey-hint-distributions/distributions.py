@@ -8,6 +8,9 @@ count is the last one an event showed. Per bin:
 - hinted: created with a monomorphic hint.
 - baseline, mono: compiled Baseline code, and monomorphic code.
 - ion, mono_ion: linked Ion code, and while running monomorphic code.
+- tier: lifetimes by the furthest tier they reached, each counted once:
+  none, baseline, mono (compiled monomorphic code), and baseline_ion or
+  mono_ion when they then linked Ion code.
 - wu_at_baseline: summed warm-up counts at the first Baseline compile, the
   warm-ups spent before Baseline code.
 - baseline_entries, baseline_ic_runs, mono_entries, mono_ic_runs: entries
@@ -35,6 +38,14 @@ def bin_of(wu):
 def new_lifetime(event):
     return {'wu': event['wu'], 'hinted': event['hint'] >= 0, 'compiles': [],
             'wu_at_baseline': None, 'ion': False, 'mono_ion': False, 'released': False}
+
+
+def tier(lifetime):
+    if not lifetime['compiles']:
+        return 'none'
+    mono = any(mono for mono, _, _ in lifetime['compiles'])
+    name = 'mono' if mono else 'baseline'
+    return f'{name}_ion' if lifetime['ion'] else name
 
 
 def lifetimes(path, benchmark):
@@ -82,6 +93,7 @@ def lifetimes(path, benchmark):
         m['ion'] += lifetime['ion']
         m['mono_ion'] += lifetime['mono_ion']
         m['wu_at_baseline'] += lifetime['wu_at_baseline'] or 0
+        m[f'tier_{tier(lifetime)}'] += 1
         for mono, entries, runs in lifetime['compiles']:
             kind = 'mono' if mono else 'baseline'
             m[f'{kind}_entries'] += entries or 0
