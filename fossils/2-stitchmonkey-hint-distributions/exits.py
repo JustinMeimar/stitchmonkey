@@ -15,6 +15,8 @@ fraction that exited. Properties:
 - quiet_ms: time from the script's last attach to the compile.
 - compile: the how-manyth monomorphic compile of the script this was.
 - offthread: compiled off thread.
+- hinted: its JitScript was created with a monomorphic hint, or -1 when the
+  launch has no JitScript events.
 - workload: the Speedometer 3 workload of the script, by value.
 
 Browsertime's scripts are left out."""
@@ -39,6 +41,7 @@ def compiles(path, benchmark):
     attaches = defaultdict(int)
     last_attach = {}
     mono_compiles = defaultdict(int)
+    hinted = {}
     rows = {}
     with open(path, errors='replace') as f:
         for line in f:
@@ -54,6 +57,8 @@ def compiles(path, benchmark):
             ev = event['ev']
             if ev == 'init':
                 tables = Tables(event)
+            elif ev == 'jitscript':
+                hinted[event['s']] = int(event['hint'] >= 0)
             elif ev == 'compile' and event['why'] == 'mono' and not is_harness(event['file']):
                 s = event['s']
                 mono_compiles[s] += 1
@@ -73,6 +78,7 @@ def compiles(path, benchmark):
                     'quiet_ms': quiet,
                     'compile': mono_compiles[s],
                     'offthread': event.get('offthread', 0),
+                    'hinted': hinted.get(s, -1),
                     'workload': workloads.speedometer3(event['file']) or 'none',
                     'exited': 0, 'discarded': 0,
                 }
