@@ -20,6 +20,10 @@ The instrumentation is in the engine behind environment variables (see
 - `ion`: Ion code was linked, with the warm-up count and whether the script
   ran monomorphic code.
 - `hint`, `hintsclear`: monomorphic hints set, removed or cleared.
+- `hintmiss`: an IC left the monomorphic hint of its script.
+
+Compile events give each IC's disposition; `unhinted` is a monomorphic IC
+that hinted code called the chain of, as the hint left it out.
 
 ## Variants
 
@@ -29,6 +33,9 @@ Both run headless without the content sandbox, with `JS_MONO_STATS` and
 - `default-counted`: the browser as configured, IC chains.
 - `stitchmonkey-counted`: as `default-counted`, with
   `JIT_OPTION_baselineMono=true`.
+- `stitchmonkey-capped-counted`: as `stitchmonkey-counted`, with
+  `JIT_OPTION_baselineMonoCapScriptLength=true`, as in 1-2's
+  `stitchmonkey-capped`.
 
 ## Running
 

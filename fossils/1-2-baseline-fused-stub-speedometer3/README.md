@@ -20,6 +20,9 @@ after its engine, then what it turns off:
   Interpreter until it is compiled with IC chains.
 - `-no-ion`: with `javascript.options.ion` set to false.
 - `-no-hints`: with `javascript.options.jithints` set to false.
+- `stitchmonkey-capped`: as `stitchmonkey`, with
+  `JIT_OPTION_baselineMonoCapScriptLength=true`, so scripts with more than
+  2048 bytes of bytecode get Baseline code with IC chains.
 
 The variants are the eight combinations: `default`, `default-no-ion`,
 `default-no-hints`, `default-no-ion-no-hints`, and the same four for
