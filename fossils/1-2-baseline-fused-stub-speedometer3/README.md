@@ -22,7 +22,9 @@ after its engine, then what it turns off:
 - `-no-hints`: with `javascript.options.jithints` set to false.
 - `stitchmonkey-capped`: as `stitchmonkey`, with
   `JIT_OPTION_baselineMonoCapScriptLength=true`, so scripts with more than
-  2048 bytes of bytecode get Baseline code with IC chains.
+  2048 bytes of bytecode get Baseline code with IC chains, and
+  `JIT_OPTION_baselineMonoMinIonThreshold=500`, so scripts that Ion would
+  compile at 500 warm-ups or later keep their monomorphic hints.
 
 The variants are the eight combinations: `default`, `default-no-ion`,
 `default-no-hints`, `default-no-ion-no-hints`, and the same four for

@@ -27,7 +27,7 @@ VARIANTS = {
     'stitchmonkey-no-ion-no-hints': (ION_OFF + HINTS_OFF, MONO),
     'stitchmonkey-eager': ([], {**MONO, 'JIT_OPTION_baselineMonoDeferEager': 'false'}),
     'stitchmonkey-no-spec': ([], {**MONO, 'JIT_OPTION_baselineMonoSpeculateWarmUp': '0'}),
-    'stitchmonkey-capped': ([], {**MONO, 'JIT_OPTION_baselineMonoCapScriptLength': 'true'}),
+    'stitchmonkey-capped': ([], {**MONO, 'JIT_OPTION_baselineMonoCapScriptLength': 'true', 'JIT_OPTION_baselineMonoMinIonThreshold': '500'}),
 }
 
 
