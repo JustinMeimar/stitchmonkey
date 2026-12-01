@@ -31,13 +31,8 @@ Both run headless without the content sandbox, with `JS_MONO_STATS` and
 `JS_MONO_COUNTS`:
 
 - `default-counted`: the browser as configured, IC chains.
-- `stitchmonkey-counted`: as `default-counted`, with
-  `JIT_OPTION_baselineMono=true`.
-- `stitchmonkey-capped-counted`: as `stitchmonkey-counted`, with
-  `JIT_OPTION_baselineMonoCapScriptLength=true`,
-  `JIT_OPTION_baselineMonoMinIonThreshold=500` and
-  `JIT_OPTION_baselineMonoMaxHintThreshold=59`, as in 1-2's
-  `stitchmonkey-capped`.
+- `stitchmonkey-counted`: as `default-counted`, with the options of 1-2's
+  `stitchmonkey`.
 
 ## Running
 

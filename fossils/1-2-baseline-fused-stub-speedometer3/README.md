@@ -14,19 +14,20 @@ All variants run headless, one launch per observation. A variant is named
 after its engine, then what it turns off:
 
 - `default`: the browser as configured, IC chains.
-- `stitchmonkey`: as `default`, with `JIT_OPTION_baselineMono=true`. Scripts
-  whose IC ops each have at most one stub when Baseline compiles them get
-  monomorphic code; the first failure sends the script back to the Baseline
-  Interpreter until it is compiled with IC chains.
+- `stitchmonkey`: as `default`, with the options in `STITCHMONKEY` in
+  `common/variant.py`: `JIT_OPTION_baselineMono=true`, so scripts whose IC
+  ops each have at most one stub when Baseline compiles them get monomorphic
+  code, and the first failure sends the script back to the Baseline
+  Interpreter until it is compiled with IC chains;
+  `JIT_OPTION_baselineMonoCapScriptLength=true`, so scripts with more than
+  2048 bytes of bytecode get IC chains;
+  `JIT_OPTION_baselineMonoMinIonThreshold=500`, so scripts that Ion would
+  compile at 500 warm-ups or later keep their monomorphic hints; and
+  `JIT_OPTION_baselineMonoMaxHintThreshold=59`, so only scripts whose last
+  monomorphic IC attaches before 60 warm-ups get monomorphic hints. The
+  options change as they pay off.
 - `-no-ion`: with `javascript.options.ion` set to false.
 - `-no-hints`: with `javascript.options.jithints` set to false.
-- `stitchmonkey-capped`: as `stitchmonkey`, with
-  `JIT_OPTION_baselineMonoCapScriptLength=true`, so scripts with more than
-  2048 bytes of bytecode get Baseline code with IC chains, and
-  `JIT_OPTION_baselineMonoMinIonThreshold=500`, so scripts that Ion would
-  compile at 500 warm-ups or later keep their monomorphic hints, and
-  `JIT_OPTION_baselineMonoMaxHintThreshold=59`, so only scripts whose last
-  monomorphic IC attaches before 60 warm-ups get monomorphic hints.
 
 The variants are the eight combinations: `default`, `default-no-ion`,
 `default-no-hints`, `default-no-ion-no-hints`, and the same four for

@@ -10,13 +10,13 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+from variant import STITCHMONKEY as MONO
 from perf_events import perf_events
 
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
 OFF = ['javascript.options.ion=false', 'javascript.options.jithints=false']
-MONO = {'JIT_OPTION_baselineMono': 'true'}
 # Content processes write their files only outside the sandbox.
 UNSANDBOXED = {'MOZ_DISABLE_CONTENT_SANDBOX': '1'}
 VARIANTS = {

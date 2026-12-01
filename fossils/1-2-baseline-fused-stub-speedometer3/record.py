@@ -9,13 +9,15 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+from variant import STITCHMONKEY as MONO
+
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
 TEST = 'speedometer3'
 ION_OFF = ['javascript.options.ion=false']
 HINTS_OFF = ['javascript.options.jithints=false']
-MONO = {'JIT_OPTION_baselineMono': 'true'}
 VARIANTS = {
     'default': ([], {}),
     'default-no-ion': (ION_OFF, {}),
@@ -27,7 +29,6 @@ VARIANTS = {
     'stitchmonkey-no-ion-no-hints': (ION_OFF + HINTS_OFF, MONO),
     'stitchmonkey-eager': ([], {**MONO, 'JIT_OPTION_baselineMonoDeferEager': 'false'}),
     'stitchmonkey-no-spec': ([], {**MONO, 'JIT_OPTION_baselineMonoSpeculateWarmUp': '0'}),
-    'stitchmonkey-capped': ([], {**MONO, 'JIT_OPTION_baselineMonoCapScriptLength': 'true', 'JIT_OPTION_baselineMonoMinIonThreshold': '500', 'JIT_OPTION_baselineMonoMaxHintThreshold': '59'}),
 }
 
 

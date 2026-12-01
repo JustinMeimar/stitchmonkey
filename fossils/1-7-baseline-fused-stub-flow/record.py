@@ -13,6 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+from variant import STITCHMONKEY
 from workloads import OCTANE as OCTANE_BENCHMARKS
 
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
@@ -65,8 +66,7 @@ def main():
         command, cwd = octane_command(off, directory)
     else:
         # Content processes write their files only outside the sandbox.
-        environment.update({'JIT_OPTION_baselineMono': 'true',
-                            'MOZ_DISABLE_CONTENT_SANDBOX': '1'})
+        environment.update({**STITCHMONKEY, 'MOZ_DISABLE_CONTENT_SANDBOX': '1'})
         command, cwd = raptor_command(benchmark, off, environment)
     report = {'directory': str(directory), 'stats': str(stats), 'benchmark': benchmark,
               'command': command, 'cwd': str(cwd), 'firefox': firefox_version()}
