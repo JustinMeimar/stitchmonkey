@@ -14,7 +14,7 @@ ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
 MONO = {'JIT_OPTION_baselineMono': 'true'}
-CAPPED = {**MONO, 'JIT_OPTION_baselineMonoCapScriptLength': 'true', 'JIT_OPTION_baselineMonoMinIonThreshold': '500'}
+CAPPED = {**MONO, 'JIT_OPTION_baselineMonoCapScriptLength': 'true', 'JIT_OPTION_baselineMonoMinIonThreshold': '500', 'JIT_OPTION_baselineMonoMaxHintThreshold': '59'}
 # Content processes write their files only outside the sandbox.
 UNSANDBOXED = {'MOZ_DISABLE_CONTENT_SANDBOX': '1'}
 VARIANTS = {

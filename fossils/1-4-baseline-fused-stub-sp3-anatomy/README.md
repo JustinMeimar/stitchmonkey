@@ -32,8 +32,9 @@ off, then its instrumentation:
 - `default`: the browser as configured, IC chains.
 - `stitchmonkey`: as `default`, with `JIT_OPTION_baselineMono=true`.
 - `stitchmonkey-capped`: as `stitchmonkey`, with
-  `JIT_OPTION_baselineMonoCapScriptLength=true` and
-  `JIT_OPTION_baselineMonoMinIonThreshold=500`, as in 1-2's
+  `JIT_OPTION_baselineMonoCapScriptLength=true`,
+  `JIT_OPTION_baselineMonoMinIonThreshold=500` and
+  `JIT_OPTION_baselineMonoMaxHintThreshold=59`, as in 1-2's
   `stitchmonkey-capped`.
 - `-no-ion-no-hints`: with `javascript.options.ion` and
   `javascript.options.jithints` set to false.
