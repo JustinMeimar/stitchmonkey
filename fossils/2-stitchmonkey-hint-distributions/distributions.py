@@ -6,7 +6,9 @@ creation to its release, or to the end of the launch, reaching the last
 warm-up count an event showed. Warm-up stops counting in Ion code, so a
 JitScript that linked Ion code counts as ion at every later point. Its tier
 between Baseline compiles is that of its last compile. Also the total
-lifetimes and those created with a monomorphic hint.
+lifetimes and those created with a monomorphic hint, the same counts for
+hinted lifetimes alone (at_hinted), and the monomorphic hint events: hints
+set and removed, ICs leaving a hint (misses) and clears of all hints.
 
 Browsertime's scripts are left out."""
 from collections import Counter, defaultdict
@@ -44,9 +46,16 @@ def lifetimes(path, benchmark):
     by_jit = {}
     by_script = {}
     done = []
+    hints = Counter()
     for event in read_events(path):
         ev = event['ev']
-        if ev == 'jitscript':
+        if ev == 'hint':
+            hints['set' if event['hint'] >= 0 else 'removed'] += 1
+        elif ev == 'hintmiss':
+            hints['misses'] += 1
+        elif ev == 'hintsclear':
+            hints['clears'] += 1
+        elif ev == 'jitscript':
             if is_harness(event['file']):
                 continue
             lifetime = new_lifetime(event)
@@ -72,6 +81,7 @@ def lifetimes(path, benchmark):
     done.extend(by_jit.values())
 
     at = defaultdict(Counter)
+    at_hinted = defaultdict(Counter)
     totals = Counter()
     for lifetime in done:
         totals['lifetimes'] += 1
@@ -80,14 +90,19 @@ def lifetimes(path, benchmark):
             tier = tier_at(lifetime, point)
             if tier:
                 at[point][tier] += 1
-    return {'totals': dict(totals), 'at': {str(p): dict(c) for p, c in at.items()}}
+                if lifetime['hinted']:
+                    at_hinted[point][tier] += 1
+    return {'totals': dict(totals), 'hints': dict(hints),
+            'at': {str(p): dict(c) for p, c in at.items()},
+            'at_hinted': {str(p): dict(c) for p, c in at_hinted.items()}}
 
 
 def main():
     observation = json.load(sys.stdin)
     report = json.loads(observation['stdout'][-1])
     result = per_process(report['stats'], lifetimes, 'speedometer3')
-    result['at'] = {str(p): result['at'].get(str(p), {}) for p in POINTS}
+    for key in ('at', 'at_hinted'):
+        result[key] = {str(p): result.get(key, {}).get(str(p), {}) for p in POINTS}
     print(json.dumps(result))
 
 

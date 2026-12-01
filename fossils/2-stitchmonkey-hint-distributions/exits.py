@@ -7,8 +7,9 @@ and highest value, its compiles, exited and discarded compiles, and the
 fraction that exited. Properties:
 
 - bytecode: bytes of bytecode.
-- ics, inline, empty, polymorphic, failures: IC ops, those emitted inline,
-  without a stub, with more than one stub, and whose IC had failures.
+- ics, inline, empty, polymorphic, unhinted, failures: IC ops, those emitted
+  inline, without a stub, with more than one stub, monomorphic but left out
+  by the script's monomorphic hint, and whose IC had failures.
 - loops: loop heads.
 - wu: warm-up count at compile.
 - attaches: IC stubs attached to the script before the compile.
@@ -71,6 +72,7 @@ def compiles(path, benchmark):
                     'inline': sum(ic[IC_DISPOSITION] == 'inline' for ic in ics),
                     'empty': sum(ic[IC_DISPOSITION] == 'empty' for ic in ics),
                     'polymorphic': sum(ic[IC_STUBS] > 1 for ic in ics),
+                    'unhinted': sum(ic[IC_DISPOSITION] == 'unhinted' for ic in ics),
                     'failures': sum(bool(ic[IC_FAILURES]) for ic in ics),
                     'loops': sum(tables.jsops[op]['name'] == 'LoopHead' for _, op, _ in ops),
                     'wu': event['wu'],
