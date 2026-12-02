@@ -11,6 +11,7 @@ STITCHMONKEY = {
     'JIT_OPTION_baselineMonoCapScriptLength': 'true',
     'JIT_OPTION_baselineMonoMinIonThreshold': '500',
     'JIT_OPTION_baselineMonoMaxHintThreshold': '59',
+    'JIT_OPTION_baselineMonoRecompile': 'true',
 }
 
 ION_OFF = ('--no-ion', 'javascript.options.ion=false')
