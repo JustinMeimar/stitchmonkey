@@ -99,6 +99,9 @@ class Run:
     config: str
     mode: str | None
     variant: str  # the variant of what it ran with
+    # Named for more than it ran with (stitchmonkey-eager, -capped): a one-off
+    # with options of its own, which mustn't stand in for its engine.
+    experiment: bool
     setup: str  # how its machine was set up, in brief
     observations: list
 
@@ -155,17 +158,18 @@ def index(fossil, history):
         version = ((reported['commit'], reported['branch']) if reported
                    else version_at(history, time.timestamp()) if machine == HOST else None)
         runs.append(Run(fossil, record, time, machine, version, ran['engine'], config(ran),
-                        ran['mode'], name(ran), setup(manifest), observations))
+                        ran['mode'], name(ran), manifest['variant'] != name(ran),
+                        setup(manifest), observations))
     return runs
 
 
 def pairs(runs, mode, hidden):
     """{(commit, branch, machine, config): {role: Run}} of the runs of a mode
-    whose version is known and not hidden, the latest of each engine, where
-    both engines ran."""
+    whose version is known and not hidden and that aren't experiments, the
+    latest of each engine, where both engines ran."""
     found = {}
     for run in runs:
-        if run.mode == mode and run.version and run.version not in hidden:
+        if run.mode == mode and run.version and run.version not in hidden and not run.experiment:
             found.setdefault((*run.version, run.machine, run.config), {})[ROLES[run.engine]] = run
     return {key: roles for key, roles in found.items() if len(roles) == len(ROLES)}
 
@@ -213,7 +217,8 @@ def analyze_all(jobs):
     """{(script, observation index, Run path): output} of jobs of (script,
     Run, observation index), from the cache, or by running those of this
     machine's records that aren't, with progress on stderr. Jobs that can't
-    be had here are left out."""
+    be had here, or whose analysis fails, are left out; a failure is shown
+    with the end of its stderr and isn't cached, so the next sync retries it."""
     results, todo = {}, []
     for script, run, i in jobs:
         stdin = json.dumps(run.observations[i])
@@ -225,18 +230,23 @@ def analyze_all(jobs):
 
     def work(job):
         script, run, i, stdin, path = job
-        out = subprocess.run([str(script)], input=stdin, capture_output=True, text=True, check=True).stdout
-        path.write_text(out)
-        return job, json.loads(out)
+        proc = subprocess.run([str(script)], input=stdin, capture_output=True, text=True)
+        if proc.returncode != 0:
+            return job, None, proc.stderr.strip().splitlines()[-1:] or [f'exit {proc.returncode}']
+        path.write_text(proc.stdout)
+        return job, json.loads(proc.stdout), None
 
     if todo:
         CACHE.mkdir(parents=True, exist_ok=True)
         with ThreadPoolExecutor(JOBS) as pool:
             for done, future in enumerate(as_completed([pool.submit(work, job) for job in todo]), 1):
-                (script, run, i, _, _), out = future.result()
+                (script, run, i, _, _), out, error = future.result()
+                where = f'{done}/{len(todo)}: {run.fossil}/{run.path.name} #{i}'
+                if error:
+                    print(f'FAILED {where}: {error[0]}', file=sys.stderr, flush=True)
+                    continue
                 results[script, i, run.path] = out
-                print(f'analyzed {done}/{len(todo)}: {run.fossil}/{run.path.name} #{i}',
-                      file=sys.stderr, flush=True)
+                print(f'analyzed {where}', file=sys.stderr, flush=True)
     return results
 
 
@@ -331,7 +341,7 @@ def sync():
             if any(out is None for outs in outputs.values() for out in outs):
                 commit, branch, machine, cfg = key
                 print(f'{spec[kind]}: skipped {branch}@{commit} {cfg} on {machine}, '
-                      'not analyzed here (just pull)', file=sys.stderr)
+                      'no analysis here (failed above, or just pull)', file=sys.stderr)
                 continue
             entries.setdefault(key, {})[kind] = ASSEMBLE[kind](spec, roles, outputs)
         data[suite] = {'fossil': spec['scores'], 'anatomy': spec['anatomy'],
