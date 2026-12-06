@@ -1,0 +1,12 @@
+name = "3-2-stitchmonkey-sp3-superstubs"
+description = "Speedometer 3 as configured with monomorphic Baseline code, with IC run counters: the regions that SuperStubs generic over the types and values of their inputs could cover, how often their keys recur within a process and across instances of a script, the CacheIR ops a later IC of a region repeats, the values entering and leaving regions, and inline code bytes against one copy per key."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = false
+
+[variants]
+stitchmonkey-counted = "record.py"
+stitchmonkey-untrimmed-counted = "record.py"
+
+[analyses]
+regions = "regions.py"
