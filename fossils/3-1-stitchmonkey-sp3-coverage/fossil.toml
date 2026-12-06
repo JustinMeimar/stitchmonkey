@@ -1,0 +1,16 @@
+name = "3-1-stitchmonkey-sp3-coverage"
+description = "Speedometer 3 as configured and with Ion and JIT hints off, with and without monomorphic Baseline code, under perf: the cycles of Baseline code by the compile that ran, grouped by how its script reached that compile, by the state of its ICs when sampled, and by whether its IC stubs repeat those of the previous instance of the script."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = true
+
+[variants]
+default-perf = "record.py"
+stitchmonkey-perf = "record.py"
+stitchmonkey-recompile-perf = "record.py"
+stitchmonkey-untrimmed-perf = "record.py"
+default-no-ion-no-hints-perf = "record.py"
+stitchmonkey-no-ion-no-hints-perf = "record.py"
+
+[analyses]
+coverage = "coverage.py"
