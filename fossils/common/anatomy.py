@@ -30,6 +30,7 @@ import bisect
 from collections import Counter, defaultdict
 from pathlib import Path
 import subprocess
+import tempfile
 
 from perf_events import PERF_EVENT_NAMES
 from mono_anatomy import (IC_DISPOSITION, IC_EMIT_NS, IC_END, IC_EXIT_NS, IC_START,
@@ -175,8 +176,11 @@ def read_perf(data, stats, processes_by_pid):
     codemaps = {}
     command = ['perf', 'script', '-i', str(data), '-F', 'pid,tid,time,event,ip,period,sym,dso',
                '--ns']
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          text=True, errors='replace') as proc:
+    # A perf that can't read the data must fail the analysis, not leave a
+    # profile without perf counts.
+    with tempfile.TemporaryFile('w+') as errors, \
+            subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors,
+                             text=True, errors='replace') as proc:
         for line in proc.stdout:
             try:
                 pid, tid, ns, period, event, ip, sym, dso = parse(line.strip())
@@ -190,6 +194,9 @@ def read_perf(data, stats, processes_by_pid):
             codemap.advance(ns)
             samples[pid].append((ns, PERF_EVENT_NAMES.get(event, event), period,
                                  category(codemap, ip, dso, sym)))
+        if proc.wait() != 0:
+            errors.seek(0)
+            raise RuntimeError(f'perf script -i {data} failed ({proc.returncode}): {errors.read().strip()}')
     for pid, process_samples in samples.items():
         harness = [ns for ns, _, _, cat in process_samples if cat == 'harness']
         first, last = (min(harness), max(harness)) if harness else (0, -1)
