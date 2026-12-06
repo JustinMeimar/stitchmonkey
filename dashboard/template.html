@@ -460,7 +460,14 @@ function card(title, rows, then, now, show, head = "") {
   if (!then || !now) return `<div class="card"><header><h3>${title}</h3>${head}</header><p class="none">Not recorded in these launches.</p></div>`;
   const keys = rows.filter(r => r.length > 1).map(r => r[0]);
   const tot = m => keys.reduce((s, k) => s + m0(m[k]), 0);
-  const max = Math.max(...keys.map(k => Math.max(m0(then[k]), m0(now[k]))), 1);
+  // Bars scale to the largest row in their group, so small JIT code rows aren't flattened by native code.
+  let max = 1;
+  const groupMax = i => {
+    const ks = [];
+    for (let j = i + 1; j < rows.length && rows[j].length > 1; j++) ks.push(rows[j][0]);
+    return Math.max(...ks.map(k => Math.max(m0(then[k]), m0(now[k]))), 1);
+  };
+  if (rows[0]?.length > 1) max = groupMax(-1);
   const line = (label, t, n, cls = "", tip = "") => `<div class="prow ${cls}" title="${esc(tip || label)}">
     <span class="name">${esc(label)}</span>
     <div class="pbar" aria-hidden="true">${cls === "tot" ? "" : `<i class="t" style="width:${t / max * 100}%"></i><i class="n" style="width:${n / max * 100}%"></i>`}</div>
@@ -470,7 +477,7 @@ function card(title, rows, then, now, show, head = "") {
     + `<div class="prow phead"><span>Part</span><span></span><span class="num">${anatLabels[0]}</span><span class="num">${anatLabels[1]}</span><span class="num">Change</span></div>`
     + line("Total", tot(then), tot(now), "tot");
   for (const r of rows) {
-    if (r.length === 1) { html += `<div class="glabel">${esc(r[0])}</div>`; continue; }
+    if (r.length === 1) { max = groupMax(rows.indexOf(r)); html += `<div class="glabel">${esc(r[0])}</div>`; continue; }
     const [k, label] = r, t = then[k], n = now[k];
     if (!m0(t) && !m0(n)) continue;
     const sd = x => x && x[0] ? ` ± ${(x[1] / x[0] * 100).toFixed(1)}%` : "";
