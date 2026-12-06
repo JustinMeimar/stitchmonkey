@@ -37,7 +37,12 @@ calls run can't be given to a site and are left out.
 Three region definitions are counted: the engine's, one that also takes in
 the SetProp, SetElem, GetName and InitProp kinds of IC ops, and that one
 with a conditional branch after a region taken in as its last op when its
-IC is inlinable. A region key is predicted when the previous compile of the
+IC is inlinable. Two more take the basic block as the region: every IC op
+in it whose stub is single and inlinable, with the other ops, IC ops among
+them, between, and that cut at those other IC ops. Facts about objects are
+forgotten after ops that may change shapes or slots. Guards in a later IC
+on a value an earlier IC produced, and IC operands an earlier IC produced,
+are counted too. A region key is predicted when the previous compile of the
 script (same filename, line and column) had a region with the same key at
 the same pc. Bytes are the code from the start of a region's first IC to the
 end of its last, in monomorphic compiles that emitted all of its ICs inline."""
@@ -82,7 +87,24 @@ DEFINITIONS = {
     'engine': (DEFER_SYNC, False),
     'wider-ics': (DEFER_SYNC | WIDER_ICS, False),
     'wider-ics-branch': (DEFER_SYNC | WIDER_ICS, True),
+    'block': ('block', False),
+    'block-cut-at-ics': ('block', True),
 }
+BLOCK_STARTS = {'JumpTarget', 'LoopHead', 'AfterYield'}
+BLOCK_ENDS = {'Goto', 'Coalesce', 'Case', 'Default', 'JumpIfFalse', 'JumpIfTrue', 'And', 'Or',
+              'TableSwitch', 'Return', 'RetRval', 'Throw', 'ThrowMsg', 'ThrowWithStack',
+              'InitialYield', 'Yield', 'Await', 'FinalYield', 'Try', 'TryDestructuring',
+              'Exception', 'ExceptionAndStack', 'Finally', 'Retsub', 'Gosub'}
+# Ops that leave shapes and slots alone, after which facts about objects hold.
+PURE = KEEPS | CONSTANTS | {'GetAliasedVar', 'InitLexical', 'CheckLexical', 'CheckAliasedLexical',
+                            'InitAliasedLexical', 'GetIntrinsic', 'Callee', 'EnvCallee',
+                            'Lineno', 'NopDestructuring', 'NopIsAssignOp', 'DebugLeaveLexicalEnv',
+                            'Pick', 'Unpick', 'DupAt', 'IsNullOrUndefined', 'Void',
+                            'StrictConstantEq', 'StrictConstantNe', 'CheckIsObj', 'Not'}
+# CacheIR ops about values, which no store or call can change.
+VALUE_FACT = re.compile(r'Guard(To\w+|Is\w+|NonDoubleType|Type|BooleanToInt32|Specific\w+|'
+                        r'StringToNumber|NumberToIntPtrIndex)$|Load(Int32|Double|Boolean)\w*$')
+CHANGES_OBJECTS = re.compile(r'Store|Call|AddAndStore|Megamorphic|Proxy')
 SHAPE_FIELDS = {'ShapeField', 'WeakShapeField'}
 
 
@@ -193,6 +215,42 @@ def mono_stubs(attaches, start, end):
             if len(stubs) == 1 and stubs[0][0] == 1 and stubs[0][1] == 0}
 
 
+def find_blocks(tables, code, stubs, inlinable, cut_at_ics, ends):
+    """[(first index, end index, IC pcs)] of the basic blocks of the ops with
+    an IC whose stub is single and inlinable, each cut at the other IC ops
+    when cut_at_ics."""
+    regions = []
+    current = None
+
+    def close(end, why):
+        if current and current[2]:
+            regions.append((current[0], end, current[2]))
+            ends[why] += 1
+
+    for index, (pc, op, imm) in enumerate(code):
+        name = tables.jsops[op]['name']
+        if name in BLOCK_STARTS:
+            close(index, 'jump-target')
+            current = None
+            continue
+        ops = stubs.get(pc)
+        inside = tables.jsops[op]['ic'] and ops is not None and inlinable(ops)
+        if cut_at_ics and tables.jsops[op]['ic'] and not inside:
+            close(index, name + (':not-mono' if ops is None else ':not-inlinable'))
+            current = None
+            if name not in BLOCK_ENDS:
+                continue
+        if current is None:
+            current = [index, None, []]
+        if inside:
+            current[2].append(pc)
+        if name in BLOCK_ENDS:
+            close(index + 1, name)
+            current = None
+    close(len(code), 'end-of-script')
+    return regions
+
+
 def find_regions(tables, code, stubs, inlinable, ic_ops, branch, ends):
     """[(first index, end index, IC pcs)] of the regions of the ops, counting
     in ends what ended each region with an IC."""
@@ -240,6 +298,7 @@ class Region:
         self.live_in = 0
         self.stores = 0
         self.constants = 0
+        self.intervening = Counter()
         renumbered = {}
         stack = []
         slots = {}
@@ -261,16 +320,24 @@ class Region:
         def renumber(kind, index):
             return renumbered.setdefault((kind, index), len(renumbered))
 
+        def forget_objects():
+            for gvn in [g for g in seen if not VALUE_FACT.match(g[0])]:
+                del seen[gvn]
+
         for pc, op, imm in code:
             name = tables.jsops[op]['name']
             index = int.from_bytes(imm[:3], 'little') if imm else 0
             if pc in stubs and name not in KEEPS:
                 ops = stubs[pc]
                 self.key.append(f'{name}|{ops}')
-                self.ics += 1
                 nuses = stack_uses(tables, op, imm)
                 inputs = [pop() for _ in range(nuses)][::-1]
-                self.number(tables, self.ics, ops, inputs, seen, values)
+                self.by_ic[self.ics + 1]['stack-inputs'] += nuses
+                self.by_ic[self.ics + 1]['stack-inputs-from-region'] += sum(
+                    1 for value in inputs if value[0] == 'ic')
+                self.ics += 1
+                if self.number(tables, self.ics, ops, inputs, seen, values):
+                    forget_objects()
                 stack += [('ic', next(values))] * tables.jsops[op]['ndefs']
             elif name in ('GetLocal', 'GetArg', 'GetFrameArg'):
                 kind = 'L' if name == 'GetLocal' else 'A'
@@ -314,6 +381,15 @@ class Region:
                     pop()
             else:
                 self.key.append(name)
+                if tables.jsops[op]['ic']:
+                    self.intervening['ic'] += 1
+                elif name not in PURE:
+                    self.intervening['op'] += 1
+                if name not in PURE:
+                    forget_objects()
+                for _ in range(stack_uses(tables, op, imm)):
+                    pop()
+                stack += [('op', next(values))] * tables.jsops[op]['ndefs']
         self.live_out = len(stack) + self.stores
         self.key = tuple(self.key)
 
@@ -321,8 +397,10 @@ class Region:
         """Numbers the values of the CacheIR ops of an IC, counting the ops an
         earlier IC of the region ran on the same values."""
         ids = dict(enumerate(inputs))
+        changes = False
         for op, args in stub_ops(ops):
             name = tables.cacheops[op]
+            changes = changes or bool(CHANGES_OBJECTS.search(name))
             self.cacheops += 1
             self.by_ic[ic]['cacheops'] += 1
             parts = []
@@ -352,10 +430,15 @@ class Region:
                 for output in outputs:
                     ids[output] = seen[gvn][1]
                 continue
+            if name.startswith('Guard') and any(isinstance(part, tuple) and part[0] == 'ic' and
+                                                len(part) == 2 for part in parts):
+                self.redundant['guard-on-region-value'] += 1
+                self.by_ic[ic]['guard-on-region-value'] += 1
             value = ('cacheir', next(values))
             seen.setdefault(gvn, (ic, value))
             for output in outputs:
                 ids[output] = value
+        return changes
 
 
 def read_samples(data, stats, pids):
@@ -456,7 +539,7 @@ class Tally:
         previous = self.previous.get(c['key'])
         mine = {}
         for r, (first, end, pcs) in enumerate(regions):
-            region = Region(tables, code[first:end], stubs)
+            region = Region(tables, code[first:end], {pc: stubs[pc] for pc in pcs if pc in stubs})
             if region.ics > 1:
                 mine[code[first][0]] = region.key
                 outcome = ('first-instance' if previous is None else
@@ -477,6 +560,9 @@ class Tally:
             self.counts['fused-ics'] += region.ics
             self.counts['cacheops'] += region.cacheops
             self.counts['constants'] += region.constants
+            for kind, n in region.intervening.items():
+                self.counts[f'intervening-{kind}'] += n
+                self.counts[f'regions-with-intervening-{kind}'] += 1
             self.redundant.update(region.redundant)
             if runs:
                 for ordinal, ops in region.by_ic.items():
@@ -574,7 +660,10 @@ def analyze_process(path, samples, codemap):
             counts['mono-ic-runs'] += sum(n for ic, n in zip(c['ics'], runs) if ic[2] in stubs)
         for name, (ic_ops, branch) in DEFINITIONS.items():
             tally = tallies[name]
-            regions = find_regions(tables, code, stubs, inlinable, ic_ops, branch, tally.ends)
+            if ic_ops == 'block':
+                regions = find_blocks(tables, code, stubs, inlinable, branch, tally.ends)
+            else:
+                regions = find_regions(tables, code, stubs, inlinable, ic_ops, branch, tally.ends)
             tally.add(tables, c, code, stubs, located, runs, regions)
     return {
         'counts': dict(counts),

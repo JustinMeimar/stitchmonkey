@@ -9,12 +9,16 @@ configured, or with untrimmed hints) and writes the `JS_MONO_STATS` events and
 `JS_MONO_COUNTS` IC run counters of every process.
 
 `regions.py` reads one observation and, per region definition (`engine`,
-`wider-ics`, `wider-ics-branch`), outputs:
+`wider-ics`, `wider-ics-branch`, and the basic block definitions `block` and
+`block-cut-at-ics`), outputs:
 
 - `ic-runs-by-region-ics`: IC runs by the number of ICs in their region.
 - `fused.keys`, `fused.instances-hit-miss`: distinct keys of regions with two
   or more ICs, and region instances (and their IC runs) whose key an earlier
   compile in the process already had.
+- `fused.cacheop-runs`: CacheIR op runs in regions with two or more ICs, the
+  repeated guards among them, guards on a value an earlier IC produced, and
+  IC operands an earlier IC produced.
 - `fused.top-keys`: IC runs covered by the top 10, 100 and 1000 keys.
 - `fused.keys-by-max-ics`: distinct keys when regions are cut into pieces of
   at most N ICs.
