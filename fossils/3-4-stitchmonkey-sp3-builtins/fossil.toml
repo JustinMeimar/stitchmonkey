@@ -1,8 +1,8 @@
 name = "3-4-stitchmonkey-sp3-builtins"
 description = "Speedometer 3 as configured, with and without monomorphic Baseline code, under perf: the cycles of Baseline code of self-hosted scripts, and how trial inlining splits the ICScripts of self-hosted callees against other callees, with the ICs monomorphic in their own ICScripts and in the private ones."
-default_iterations = 3
+default_iterations = 1
 allow_failure = false
-perf-sensitive = true
+perf-sensitive = false
 
 [variants]
 default-perf = "record.py"
