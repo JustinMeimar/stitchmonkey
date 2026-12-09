@@ -1,0 +1,12 @@
+name = "3-3-stitchmonkey-octane-builtins"
+description = "All Octane benchmarks in the shell as configured, with and without monomorphic Baseline code, under perf: the cycles of Baseline code of self-hosted scripts, and how trial inlining splits the ICScripts of self-hosted callees against other callees, with the ICs monomorphic in their own ICScripts and in the private ones."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = true
+
+[variants]
+default-perf = "record.py"
+stitchmonkey-perf = "record.py"
+
+[analyses]
+builtins = "builtins.py"
