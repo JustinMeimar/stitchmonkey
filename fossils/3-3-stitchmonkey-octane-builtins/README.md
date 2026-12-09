@@ -33,5 +33,6 @@ direnv exec ~/spidermonkey fossil bury 3-3-stitchmonkey-octane-builtins --projec
 
 - `builtins`: main thread cycles by code range, Baseline code cycles of
   self-hosted scripts and of others, and trial inlining's ICScripts by
-  callee. See the docstring. IC stub and Baseline Interpreter cycles can't be
-  split by script, and how often each ICScript runs is not counted.
+  callee. See `common/icscripts.py`. IC stub and Baseline Interpreter
+  cycles can't be split by script, and how often each ICScript runs is not
+  counted.
