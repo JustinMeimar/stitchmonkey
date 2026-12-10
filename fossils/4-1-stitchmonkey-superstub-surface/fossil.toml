@@ -1,0 +1,11 @@
+name = "4-1-stitchmonkey-superstub-surface"
+description = "Speedometer 3, JetStream 3 and Octane as configured with monomorphic Baseline code, counted: the SuperStub surface, IC runs by static region pattern and by the stub variant of each pattern, under several region definitions, and how patterns and variants recur across workloads."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = false
+
+[analyses]
+
+[artifacts]
+
+[variants]
