@@ -1,0 +1,11 @@
+name = "4-2-stitchmonkey-outlined-regions"
+description = "Speedometer 3, JetStream 3 and Octane as configured with outlined monomorphic Baseline code, counted: how region programs split into keys by frame slots and known types, what ends regions, and the life of each region from its plan through fallbacks and links to failure, with what failing the whole script costs."
+default_iterations = 3
+allow_failure = false
+perf-sensitive = false
+
+[analyses]
+
+[artifacts]
+
+[variants]
