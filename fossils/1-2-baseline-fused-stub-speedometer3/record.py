@@ -18,6 +18,10 @@ BROWSER = OBJDIR / 'dist/bin/firefox'
 TEST = 'speedometer3'
 ION_OFF = ['javascript.options.ion=false']
 HINTS_OFF = ['javascript.options.jithints=false']
+# SuperStubs reach scripts that JIT hints compile in later realms through the
+# Baseline cache, which hands them a warm compile's code with its regions.
+CACHE = {'JIT_OPTION_useBaselineCache': 'true'}
+SUPERSTUBS = {'JIT_OPTION_superStubs': 'true', **CACHE}
 VARIANTS = {
     'default': ([], {}),
     'default-no-ion': (ION_OFF, {}),
@@ -27,6 +31,8 @@ VARIANTS = {
     'stitchmonkey-no-ion': (ION_OFF, MONO),
     'stitchmonkey-no-hints': (HINTS_OFF, MONO),
     'stitchmonkey-no-ion-no-hints': (ION_OFF + HINTS_OFF, MONO),
+    'default-cache-no-ion': (ION_OFF, CACHE),
+    'superstubs-no-ion': (ION_OFF, SUPERSTUBS),
 }
 
 

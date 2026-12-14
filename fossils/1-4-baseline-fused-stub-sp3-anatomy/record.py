@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """One Speedometer 3 launch of the release browser, as configured or with Ion
-and JIT hints off, with or without monomorphic Baseline code, writing the
-JS_MONO_STATS events of every process, and either the JS_MONO_COUNTS counters
-of Baseline code or a perf recording of the launch with the JS_MONO_CODEMAP
-code ranges."""
+and JIT hints off, with or without monomorphic Baseline code, or with Ion off,
+with or without SuperStubs and the Baseline cache, writing the JS_MONO_STATS
+events of every process, and either the JS_MONO_COUNTS counters of Baseline
+code or a perf recording of the launch with the JS_MONO_CODEMAP code ranges."""
 import argparse
 import json
 import os
@@ -19,7 +19,10 @@ from perf_events import perf_events
 ROOT = Path(os.environ.get('FIREFOX_ROOT', '/home/justin/spidermonkey/firefox'))
 OBJDIR = ROOT / 'build-browser-release'
 BROWSER = OBJDIR / 'dist/bin/firefox'
-OFF = ['javascript.options.ion=false', 'javascript.options.jithints=false']
+ION_OFF = ['javascript.options.ion=false']
+OFF = ION_OFF + ['javascript.options.jithints=false']
+SUPERSTUBS = {'JIT_OPTION_superStubs': 'true'}
+CACHE = {'JIT_OPTION_useBaselineCache': 'true'}
 # Content processes write their files only outside the sandbox.
 UNSANDBOXED = {'MOZ_DISABLE_CONTENT_SANDBOX': '1'}
 VARIANTS = {
@@ -31,6 +34,9 @@ VARIANTS = {
     'stitchmonkey-no-ion-no-hints-counted': (OFF, MONO, 'counted'),
     'default-no-ion-no-hints-perf': (OFF, {}, 'perf'),
     'stitchmonkey-no-ion-no-hints-perf': (OFF, MONO, 'perf'),
+    'default-no-ion-perf': (ION_OFF, {}, 'perf'),
+    'superstubs-no-ion-perf': (ION_OFF, SUPERSTUBS, 'perf'),
+    'superstubs-cache-no-ion-perf': (ION_OFF, {**SUPERSTUBS, **CACHE}, 'perf'),
 }
 PERF_FREQUENCY = '999'
 

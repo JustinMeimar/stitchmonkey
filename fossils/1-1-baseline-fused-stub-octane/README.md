@@ -21,10 +21,18 @@ what it turns off:
   Interpreter until it is compiled with IC chains.
 - `-no-ion`: with `--no-ion`.
 - `-no-hints`: with `--disable-jithints`.
+- `stitchmonkey-outlined-no-ion-no-hints`: as `stitchmonkey-no-ion-no-hints`,
+  with `--baseline-mono-outlined`, so each region of monomorphic code calls
+  one shared program instead of emitting its stubs inline.
+- `superstubs-no-ion`: as `default-no-ion`, with `--super-stubs`, so
+  Baseline code calls one SuperStub for a region of ops with several ICs
+  (the `justin/stitchmonkey-superstubs` branch). Compare it with
+  `default-no-ion` of the same build.
 
 The variants are the eight combinations: `default`, `default-no-ion`,
 `default-no-hints`, `default-no-ion-no-hints`, and the same four for
-`stitchmonkey`.
+`stitchmonkey`, plus `stitchmonkey-outlined-no-ion-no-hints` and
+`superstubs-no-ion`.
 
 ## Running
 

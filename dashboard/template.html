@@ -44,6 +44,7 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
 .pickers { display: grid; gap: 8px; justify-items: end; }
 .seg button:disabled { opacity: .45; cursor: not-allowed; }
 .vpick { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.vpick > .build { grid-column: 1 / -1; }
 .vpick > .vs { align-self: center; color: var(--muted); font-family: var(--display); font-size: 15px; }
 .vcard { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; display: grid; gap: 10px; align-content: start; min-width: 0; }
 .vcard.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); box-shadow: inset 3px 0 0 var(--accent); }
@@ -149,7 +150,7 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
   .tag { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; padding: 8px 16px; }
   .srow > .stat:last-child:nth-child(odd of .stat) { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .vpick { grid-template-columns: minmax(0, 1fr); } .vpick > .vs { display: none; } }
-@media (max-width: 520px) { h1 { font-size: 23px; } .stat .v { font-size: 19px; } .pickers { justify-items: stretch; width: 100%; } .seg.suites, .seg.configs { display: flex; } .seg.suites button, .seg.configs button { flex: 1; padding-inline: 6px; } }
+@media (max-width: 520px) { h1 { font-size: 23px; } .stat .v { font-size: 19px; } .pickers { justify-items: stretch; width: 100%; } .seg.suites { display: flex; } .seg.suites button { flex: 1; padding-inline: 6px; } }
 </style>
 </head>
 <body>
@@ -157,7 +158,7 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
   <header>
     <div>
       <h1>StitchMonkey</h1>
-      <p class="sub" title="Default is Baseline with IC chains; StitchMonkey fuses monomorphic stubs into Baseline code.">Fused monomorphic stubs vs IC chains in Baseline.</p>
+      <p class="sub" title="Default is Baseline with IC chains; StitchMonkey fuses monomorphic stubs into Baseline code.">Fused monomorphic stubs vs IC chains in Baseline. Pick two variants, then a build that ran both.</p>
     </div>
     <div class="pickers">
       <div class="seg suites" role="group" aria-label="Benchmark" id="suiteSeg">
@@ -165,20 +166,24 @@ select:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accen
         <button type="button" data-suite="js3" title="JetStream 3, release browser, headless">JetStream 3</button>
         <button type="button" data-suite="sp3" title="Speedometer 3, release browser, headless">Speedometer 3</button>
       </div>
-      <div class="seg configs" role="group" aria-label="Configuration" id="configSeg"></div>
     </div>
   </header>
   <div class="vpick">
     <div class="vcard" id="cardA">
-      <label for="version">Version</label>
-      <div class="vrow"><select id="version"></select><span id="tagA"></span></div>
+      <label for="varA"><b>A</b> Variant</label>
+      <div class="vrow"><select id="varA"></select></div>
       <div class="vinfo" id="infoA"></div>
     </div>
     <span class="vs" aria-hidden="true">vs</span>
     <div class="vcard" id="cardB">
-      <label for="compare">Compare to</label>
-      <div class="vrow"><select id="compare"></select><span id="tagB"></span></div>
+      <label for="varB"><b>B</b> Variant</label>
+      <div class="vrow"><select id="varB"></select></div>
       <div class="vinfo" id="infoB"></div>
+    </div>
+    <div class="vcard build">
+      <label for="version">Build</label>
+      <div class="vrow"><select id="version"></select><span id="tagV"></span></div>
+      <div class="vinfo" id="infoV"></div>
     </div>
   </div>
   <section class="anat" id="scores" aria-labelledby="chartTitle">
@@ -221,32 +226,41 @@ const pct = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "%";
 const MACHINES = DATA.machines;
 const isSuite = k => !!DATA[k]?.versions;
 const id = v => `${v.commit}@${v.machine}`;
-const day = d => new Date(d.replace(" ", "T")).toLocaleDateString("en", { month: "short", day: "numeric" });
 const option = v => `<option value="${esc(id(v))}">${esc(v.branch)} · ${v.commit.slice(0, 8)}</option>`;
 // The machine a version ran on, with its setup in the tooltip.
 function mtag(v) {
   const m = MACHINES[v.machine] ?? { label: v.machine ?? "unknown machine", about: "" };
-  const setups = [...new Set([v.scores?.setup, v.anatomy?.setup].filter(Boolean))];
+  const setups = [...new Set(Object.values(v.variants).flatMap(p => [p.scores?.setup, p.anatomy?.setup]).filter(Boolean))];
   return `<span class="mtag" data-m="${esc(v.machine)}" title="${esc([m.label, m.about, ...setups].filter(Boolean).join("\n"))}">${esc(m.label)}</span>`;
 }
-// The configuration shown: what both engines' runs turned off. Versions are listed per configuration.
-const CONFIGS = DATA.configs;
-let suiteKey = "octane", configKey = Object.keys(CONFIGS)[0], sort = "delta";
-const versions = () => DATA[suiteKey].versions.filter(v => v.config === configKey);
-// Keep the configuration if the suite has it, else take the first it has.
-function fitConfig() {
-  const has = new Set(DATA[suiteKey].versions.map(v => v.config));
-  if (!has.has(configKey)) configKey = Object.keys(CONFIGS).find(c => has.has(c)) ?? configKey;
+// A and B are variants, by the names their records were buried under; the builds listed are those that ran both.
+let suiteKey = "octane", varA = null, varB = null, sort = "delta";
+const versions = () => DATA[suiteKey].versions.filter(v => varA in v.variants && varB in v.variants);
+const shared = (a, b) => DATA[suiteKey].versions.some(v => a in v.variants && b in v.variants);
+function variantNames() {
+  const names = [...new Set(DATA[suiteKey].versions.flatMap(v => Object.keys(v.variants)))];
+  return names.sort((x, y) => (y.startsWith("default") - x.startsWith("default")) || x.localeCompare(y));
 }
-function fillConfigs() {
-  const has = new Set(DATA[suiteKey].versions.map(v => v.config));
-  const any = new Set(Object.keys(DATA).filter(isSuite).flatMap(k => DATA[k].versions.map(v => v.config)));
-  $("configSeg").innerHTML = Object.entries(CONFIGS).filter(([c]) => any.has(c)).map(([c, label]) =>
-    `<button type="button" data-config="${c}" aria-pressed="${c === configKey}"${has.has(c) ? "" : ` disabled title="No ${esc(LABEL[suiteKey])} runs with ${esc(label)}"`}>${esc(label)}</button>`).join("");
-  $("configSeg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
-    if (b.dataset.config === configKey) return;
-    configKey = b.dataset.config; fillVersions(); render();
-  }));
+// The other engine with the same Ion and hints, the usual comparison.
+const twin = a => a.startsWith("default") ? "stitchmonkey" + a.slice("default".length) : "default" + a.slice(a.search(/-no-|$/));
+// Keep the variants and build wanted where the suite has them; B only offers variants that share a build with A.
+function fillPickers(want = {}) {
+  const names = variantNames();
+  const a = want.a ?? varA, b = want.b ?? varB;
+  varA = names.includes(a) ? a : names.includes("default-no-ion-no-hints") ? "default-no-ion-no-hints" : names[0];
+  const ok = names.filter(n => n !== varA && shared(varA, n));
+  varB = ok.includes(b) ? b : ok.includes(twin(varA)) ? twin(varA) : ok[0] ?? null;
+  $("varA").innerHTML = names.map(n => `<option>${esc(n)}</option>`).join("");
+  $("varA").value = varA;
+  $("varB").innerHTML = names.filter(n => n !== varA).map(n =>
+    `<option${ok.includes(n) ? "" : ` disabled title="No build ran both"`}>${esc(n)}</option>`).join("");
+  $("varB").value = varB ?? "";
+  const vs = versions();
+  // A bare commit, from an older link, means that commit on any machine.
+  const find = i => vs.find(v => id(v) === i) ?? vs.find(v => v.commit === i);
+  const keep = find(want.v ?? $("version").value) ?? vs[0];
+  $("version").innerHTML = options(vs);
+  $("version").value = keep ? id(keep) : "";
 }
 
 // Change of `now` over `then`, both [mean, sd], as a percentage with one sd of the ratio.
@@ -266,139 +280,86 @@ function options(vs) {
   return groups.map(m => `<optgroup label="${esc(MACHINES[m]?.label ?? m ?? "unknown")}">`
     + vs.filter(v => v.machine === m).map(option).join("") + `</optgroup>`).join("");
 }
-function fillVersions(want = {}) {
-  fitConfig(); fillConfigs();
-  const vs = versions();
-  // A bare commit, from an older link, means that commit on any machine.
-  const find = i => vs.find(v => id(v) === i) ?? vs.find(v => v.commit === i);
-  const keep = (i, fallback) => find(i) ? id(find(i)) : fallback;
-  $("version").innerHTML = options(vs);
-  $("version").value = keep(want.v ?? $("version").value, id(vs[0]));
-  fillCompare(keep(want.vs ?? $("compare").value, ""));
-}
-function fillCompare(b) {
-  const vs = versions(), a = $("version").value;
-  $("compare").innerHTML = `<option value="">None</option>` + options(vs.filter(v => id(v) !== a));
-  $("compare").value = b && b !== a ? b : "";
-}
-
 function saveState(key) {
-  const p = new URLSearchParams({ suite: key, c: configKey, v: $("version").value });
-  if ($("compare").value) p.set("vs", $("compare").value);
+  const p = new URLSearchParams({ suite: key, a: varA ?? "", b: varB ?? "", v: $("version").value });
   if (sort !== "delta") p.set("sort", sort);
   if (selected) p.set("w", selected);
   if (perfEvent !== "cycles") p.set("ev", perfEvent);
   history.replaceState(null, "", "#" + p);
-  try { localStorage.setItem("suite", key); localStorage.setItem("config", configKey); localStorage.setItem("sort", sort); } catch {}
+  try { localStorage.setItem("suite", key); localStorage.setItem("a", varA); localStorage.setItem("b", varB); localStorage.setItem("sort", sort); } catch {}
 }
 
-// One part of a version, scores from plain runs or the profile from instrumented ones; where from in the tooltip.
-function partChip(name, p, fossil, kind) {
-  if (!p) return `<div class="off" title="${esc(fossil ? `No ${kind} runs of this build with ${CONFIGS[configKey]} in ${fossil}` : "Not recorded for this benchmark")}"><dt>${name}</dt><dd>–</dd></div>`;
-  const tip = [`${p.fossil}, ${kind} runs`, `run ${p.date}`, ...Object.values(p.records)].join("\n");
-  return `<div title="${esc(tip)}"><dt>${name}</dt><dd>n = ${p.n}</dd></div>`;
+// One part of a variant at the build, scores from plain runs or the profile from instrumented ones; where from in the tooltip.
+function partChip(name, p, fossil, kind, variant) {
+  if (!p) return `<div class="off" title="${esc(fossil ? `No ${kind} runs of ${variant} at this build in ${fossil}` : "Not recorded for this benchmark")}"><dt>${name}</dt><dd>–</dd></div>`;
+  const tip = [`${p.fossil}, ${kind} runs`, `run ${p.date}`, p.record, `flags: ${p.ran}`];
+  return `<div title="${esc(tip.join("\n"))}"><dt>${name}</dt><dd>n = ${p.n}</dd></div>`;
 }
-function info(key, v) {
-  if (!v) return `<p class="empty">Pick a version to compare against.</p>`;
-  const when = new Date(v.date.replace(" ", "T")).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return (v.description ? `<p class="desc" title="${esc(v.commit)}\n${esc(v.description)}">${esc(v.description)}</p>` : "")
-    + `<dl class="parts"><div title="Latest run of this version"><dt>Date</dt><dd>${when}</dd></div>`
-    + `${partChip("Scores", v.scores, DATA[key].fossil, "plain")}${partChip("Profile", v.anatomy, DATA[key].anatomy, "instrumented perf")}</dl>`;
+function info(key, variant, x) {
+  if (!x) return `<p class="empty">Not run at this build.</p>`;
+  return `<dl class="parts">${partChip("Scores", x.scores, DATA[key].fossil, "plain", variant)}`
+    + `${partChip("Profile", x.anatomy, DATA[key].anatomy, "instrumented perf", variant)}</dl>`;
 }
+// The variants missing a part at the build, for saying why it isn't shown.
+const lacking = (A, B, part) => [[varA, A], [varB, B]].filter(([, x]) => !x?.[part]).map(([n]) => `<code>${esc(n)}</code>`).join(" and ");
 
 function render() {
-  const key = suiteKey;
-  const A = byId(versions(), $("version").value), B = byId(versions(), $("compare").value);
-  $("cardB").classList.toggle("on", !!B);
-  $("cardA").querySelector("label").innerHTML = B ? `<b>A</b> Version` : "Version";
-  $("cardB").querySelector("label").innerHTML = B ? `<b>B</b> Compare to` : "Compare to";
-  $("infoA").innerHTML = info(key, A);
-  $("infoB").innerHTML = info(key, B);
-  $("tagA").innerHTML = mtag(A);
-  $("tagB").innerHTML = B ? mtag(B) : "";
-  $("version").title = A.description; $("compare").title = B?.description ?? "";
+  const key = suiteKey, V = byId(versions(), $("version").value);
+  const A = V?.variants[varA], B = V?.variants[varB];
+  $("infoA").innerHTML = V ? info(key, varA, A) : "";
+  $("infoB").innerHTML = V ? info(key, varB, B) : "";
+  $("tagV").innerHTML = V ? mtag(V) : "";
+  if (V) {
+    const when = new Date(V.date.replace(" ", "T")).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    $("infoV").innerHTML = (V.description ? `<p class="desc" title="${esc(V.commit)}\n${esc(V.description)}">${esc(V.description)}</p>` : "")
+      + `<dl class="parts"><div title="Latest run of this build"><dt>Date</dt><dd>${when}</dd></div>`
+      + `<div title="${esc(Object.keys(V.variants).join("\n"))}"><dt>Variants run</dt><dd>${Object.keys(V.variants).length}</dd></div></dl>`;
+  } else $("infoV").innerHTML = `<p class="empty">No ${LABEL[key]} build ran both ${esc(varA)} and ${esc(varB ?? "another variant")}.</p>`;
+  $("version").title = V?.description ?? "";
   document.querySelectorAll("#suiteSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.suite === key));
   document.querySelectorAll("#sortSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sort === sort));
   saveState(key);
+  $("scores").hidden = $("anat").hidden = !V;
+  if (!V) return;
   renderScores(key, A, B);
   renderAnatomy(key, A, B);
 }
 
 function renderScores(key, A, B) {
   const suite = DATA[key], lower = suite.lower, unit = lower ? "ms" : "score";
-  const a = A.scores, b = B?.scores;
-  $("scoresNone").hidden = !!a;
-  for (const id of ["summary", "meta", "chart", "sortSeg"]) $(id).hidden = !a;
+  const a = A?.scores, b = B?.scores;
+  $("scoresNone").hidden = !!(a && b);
+  for (const id of ["summary", "meta", "chart", "sortSeg"]) $(id).hidden = !(a && b);
   $("chartTitle").textContent = "Scores";
-  if (!a) {
+  if (!a || !b) {
     $("chartSub").textContent = "";
-    $("scoresNone").innerHTML = `No plain runs of this build with ${esc(CONFIGS[configKey])} in <code>${esc(suite.fossil)}</code>, so no scores. Instrumented runs are not used for scores.`;
+    $("scoresNone").innerHTML = `No plain runs of ${lacking(A, B, "scores")} at this build in <code>${esc(suite.fossil)}</code>, so no scores. Instrumented runs are not used for scores.`;
     return;
   }
-  // Each row: `then` and `now` are the two sides of the bar, one [mean, sd] each.
-  let rows, missing = [];
+  // Each row: `then` (A) and `now` (B) are the two sides of the bar, one [mean, sd] each.
+  let rows = Object.keys(a.rows).filter(n => n in b.rows).map(n => ({ name: n, then: a.rows[n], now: b.rows[n], ...ratio(a.rows[n], b.rows[n], lower) }));
+  const missing = [...Object.keys(a.rows).filter(n => !(n in b.rows)).map(n => n + " (A only)"),
+                   ...Object.keys(b.rows).filter(n => !(n in a.rows)).map(n => n + " (B only)")];
   const tile = (k, v, d, cls = "", t = "") => ({ k, v, d, cls, t });
   const tone = d => d >= 0 ? "gain" : "loss";
-  // One version's own mono-vs-default tiles; diff mode shows these once per version.
-  function versionTiles(v) {
-    const sc = ratio(v.summary.base, v.summary.mono, false);
-    const tiles = [
-      tile("Default", fmt(v.summary.base[0]), "± " + fmt(v.summary.base[1]), "", "Score, higher is better"),
-      tile("StitchMonkey", fmt(v.summary.mono[0]), "± " + fmt(v.summary.mono[1]), "", "Score, higher is better"),
-      tile("Speedup", pct(sc.d), "± " + sc.e.toFixed(1) + " pts", tone(sc.d), "StitchMonkey score over default score"),
-    ];
-    if (v.total) {
-      const t = ratio(v.total.base, v.total.mono, true);
-      tiles.push(tile("Total ms", fmt(v.total.base[0]) + " → " + fmt(v.total.mono[0]), pct(t.d), "sm " + tone(t.d), "Default → StitchMonkey"));
-    }
-    const better = v.rows.filter(r => ratio(r.base, r.mono, lower).d > 0).length;
-    tiles.push(tile("Faster", better + " / " + v.rows.length, "", "", "Sub-benchmarks where StitchMonkey's mean beats default's"));
-    return tiles;
+  const sc = ratio(a.summary, b.summary, false);
+  const tiles = [
+    tile("A", fmt(a.summary[0]), "± " + fmt(a.summary[1]), "", `${varA} score, higher is better`),
+    tile("B", fmt(b.summary[0]), "± " + fmt(b.summary[1]), "", `${varB} score, higher is better`),
+    tile("Change", pct(sc.d), "± " + sc.e.toFixed(1) + " pts", tone(sc.d), "B's score over A's"),
+  ];
+  if (a.total && b.total) {
+    const t = ratio(a.total, b.total, true);
+    tiles.push(tile("Total ms", fmt(a.total[0]) + " → " + fmt(b.total[0]), pct(t.d), "sm " + tone(t.d), "A → B"));
   }
-  let srows;
-  if (!b) {
-    rows = a.rows.map(r => ({ name: r.name, then: r.base, now: r.mono }));
-    srows = [{ tiles: versionTiles(a) }];
-  } else {
-    const old = new Map(b.rows.map(r => [r.name, r]));
-    rows = a.rows.filter(r => old.has(r.name)).map(r => ({ name: r.name, then: old.get(r.name).mono, now: r.mono }));
-    missing = [...a.rows.filter(r => !old.has(r.name)).map(r => r.name + " (A only)"),
-               ...b.rows.filter(r => !a.rows.some(x => x.name === r.name)).map(r => r.name + " (B only)")];
-    // The A-vs-B row lines up under the columns it compares.
-    const drift = ratio(b.summary.base, a.summary.base, false);
-    const sc = ratio(b.summary.mono, a.summary.mono, false);
-    const gA = ratio(a.summary.base, a.summary.mono, false), gB = ratio(b.summary.base, b.summary.mono, false);
-    const delta = [
-      tile("Default drift", pct(drift.d), "± " + drift.e.toFixed(1) + " pts", "", "Default across the two runs, i.e. machine or rebase noise. StitchMonkey changes within it are not real."
-      + (A.machine !== B.machine ? " A and B ran on different machines." : "")),
-      tile("StitchMonkey", pct(sc.d), "± " + sc.e.toFixed(1) + " pts", tone(sc.d), "StitchMonkey score at A over B"),
-      tile("Speedup", (gA.d >= gB.d ? "+" : "−") + Math.abs(gA.d - gB.d).toFixed(1) + " pts", "± " + Math.hypot(gA.e, gB.e).toFixed(1) + " pts", tone(gA.d - gB.d), "Change in StitchMonkey's speedup over default"),
-    ];
-    if (a.total && b.total) {
-      const t = ratio(b.total.mono, a.total.mono, true);
-      delta.push(tile("Total ms", pct(t.d), fmt(b.total.mono[0]) + " → " + fmt(a.total.mono[0]), tone(t.d), "StitchMonkey total time, B → A"));
-    }
-    rows = rows.map(r => ({ ...r, ...ratio(r.then, r.now, lower) }));
-    delta.push(tile("Faster", rows.filter(r => r.d > 0).length + " / " + rows.length, "", "", "Sub-benchmarks where StitchMonkey at A beats B"));
-    srows = [
-      { tag: "A", sub: A.commit.slice(0, 8), v: A, tiles: versionTiles(a) },
-      { tag: "B", sub: B.commit.slice(0, 8), v: B, tiles: versionTiles(b) },
-      { tag: "A vs B", sub: "", tiles: delta, cls: "delta" },
-    ];
-  }
-  if (!b) rows = rows.map(r => ({ ...r, ...ratio(r.then, r.now, lower) }));
-  const ncols = Math.max(...srows.map(s => s.tiles.length));
-  $("summary").style.setProperty("--cols", (b ? "120px " : "") + `repeat(${ncols}, minmax(0, 1fr))`);
-  $("summary").innerHTML = srows.map(s => `<div class="srow ${s.cls || ""}">`
-    + (s.tag ? `<div class="tag"><b>${s.tag}</b><code>${s.sub}</code>${s.v ? mtag(s.v) : ""}</div>` : "")
-    + s.tiles.map(x => `<div class="stat"${x.t ? ` title="${esc(x.t)}"` : ""}><span class="k">${x.k}</span><span class="v ${x.cls}">${x.v}</span><span class="d">${x.d}</span></div>`).join("")
-    + `</div>`).join("");
+  tiles.push(tile("Faster", rows.filter(r => r.d > 0).length + " / " + rows.length, "", "", "Sub-benchmarks where B's mean beats A's"));
+  $("summary").style.setProperty("--cols", `repeat(${tiles.length}, minmax(0, 1fr))`);
+  $("summary").innerHTML = `<div class="srow">`
+    + tiles.map(x => `<div class="stat"${x.t ? ` title="${esc(x.t)}"` : ""}><span class="k">${x.k}</span><span class="v ${x.cls}">${x.v}</span><span class="d">${x.d}</span></div>`).join("")
+    + `</div>`;
 
-  $("meta").innerHTML = `<span>${LABEL[key]}, ${WHERE[key]}, ${esc(CONFIGS[configKey])}</span><span title="${esc(a.records.base)}\n${esc(a.records.mono)}">variants <code>${esc(a.variants.base)}</code> vs <code>${esc(a.variants.mono)}</code></span>`;
-  $("chartSub").innerHTML = (b ? "StitchMonkey, A vs B. Right of zero: A is faster."
-    : "StitchMonkey vs default. Right of zero: StitchMonkey is faster.")
-    + (B && !b ? " B has no plain runs, so this is A alone." : "")
-    + (b && A.machine !== B.machine ? ` <span class="note">A and B ran on different machines.</span>` : "");
+  $("meta").innerHTML = `<span>${LABEL[key]}, ${WHERE[key]}</span><span title="${esc(a.record)}\n${esc(b.record)}"><b>A</b> <code>${esc(varA)}</code> n = ${a.n} vs <b>B</b> <code>${esc(varB)}</code> n = ${b.n}</span>`;
+  $("chartSub").innerHTML = "B vs A. Right of zero: B is faster.";
 
   if (sort === "name") rows.sort((x, y) => x.name.localeCompare(y.name));
   else rows.sort((x, y) => y.d - x.d);
@@ -408,7 +369,7 @@ function renderScores(key, A, B) {
   const ticks = [];
   for (let t = -span; t <= span + 1e-9; t += step) ticks.push(t);
   const grid = ticks.filter(t => t !== 0).map(t => `<i class="grid" style="left:${x(t)}%"></i>`).join("") + `<i class="zero" style="left:50%"></i>`;
-  const [thenLabel, nowLabel] = b ? ["B", "A"] : ["Default", "StitchMonkey"];
+  const [thenLabel, nowLabel] = ["A", "B"];
   const how = (lower ? "Speedup: first time over second, minus one." : "Score ratio minus one.")
     + " Whiskers: one standard deviation of the ratio.";
   let html = `<div class="row head" role="row"><span role="columnheader">${lower ? "Workload" : "Benchmark"}</span><div class="axis" role="columnheader" aria-label="Change">${ticks.map(t => `<span style="left:${x(t)}%">${t > 0 ? "+" : ""}${+t.toFixed(1)}%</span>`).join("")}</div><span class="num" role="columnheader" title="${how}">Change</span><span class="num" role="columnheader">${thenLabel} ${unit}</span><span class="num" role="columnheader">${nowLabel} ${unit}</span></div>`;
@@ -424,18 +385,19 @@ function renderScores(key, A, B) {
       <span class="num" role="cell">${fmt(r.now[0])} <span class="sd">±${(r.now[1] / r.now[0] * 100).toFixed(1)}%</span></span>
     </div>`;
   }
-  if (missing.length) html += `<p class="missing">Not in both versions: ${missing.map(esc).join(", ")}</p>`;
+  if (missing.length) html += `<p class="missing">Not in both variants: ${missing.map(esc).join(", ")}</p>`;
   $("chart").innerHTML = html;
 }
 
 const PIECES = [["inline-stubs", "Inline stubs"], ["exits", "Out-of-line exits"], ["copy-calls", "Stub copy calls"],
-  ["chain-calls", "IC chain calls"], ["other", "Other ops"]];
-const BYTES = [...PIECES, ["ic-stubs", "IC stub code"]];
+  ["chain-calls", "IC chain calls"], ["superstub-calls", "SuperStub calls"], ["other", "Other ops"]];
+const BYTES = [...PIECES, ["ic-stubs", "IC stub code"], ["superstubs", "SuperStub code"]];
 const NS = [...PIECES.map(([k, l]) => [k, k === "other" ? "Other codegen" : l]), ["link", "Link"]];
 const RANGES = [
   ["JIT code"], ["mono:inline-stubs", "Mono inline stubs"], ["mono:exits", "Mono exits"], ["mono:copy-calls", "Mono stub copy calls"],
   ["mono:chain-calls", "Mono IC chain calls"], ["mono:ops", "Mono other ops"], ["baseline:chain-calls", "Baseline IC chain calls"],
-  ["baseline:ops", "Baseline other ops"], ["ic-stubs", "IC stubs"], ["blinterp", "Baseline Interpreter"],
+  ["baseline:superstub-calls", "Baseline SuperStub calls"], ["baseline:ops", "Baseline other ops"], ["ic-stubs", "IC stubs"],
+  ["superstubs", "SuperStubs"], ["blinterp", "Baseline Interpreter"],
   ["trampolines", "Trampolines"], ["jit-other", "Other JIT code"],
   ["Native code"], ["js", "JS engine"], ["js-gc", "GC"], ["dom-bindings", "DOM bindings"], ["libxul-other", "Other libxul"],
   ["native-other", "Other libraries"],
@@ -456,7 +418,7 @@ const m0 = x => x ? x[0] : 0;
 const change = (t, n) => t > 0 ? pct((n / t - 1) * 100) : n > 0 ? "new" : "–";
 
 // One card: rows of [key, label] (or [group label]) over two maps of [mean, sd], then and now.
-function card(title, rows, then, now, show, head = "") {
+function card(title, rows, then, now, show, head = "", foot = "") {
   if (!then || !now) return `<div class="card"><header><h3>${title}</h3>${head}</header><p class="none">Not recorded in these launches.</p></div>`;
   const keys = rows.filter(r => r.length > 1).map(r => r[0]);
   const tot = m => keys.reduce((s, k) => s + m0(m[k]), 0);
@@ -483,42 +445,43 @@ function card(title, rows, then, now, show, head = "") {
     const sd = x => x && x[0] ? ` ± ${(x[1] / x[0] * 100).toFixed(1)}%` : "";
     html += line(label, m0(t), m0(n), "", `${label}: ${show(m0(t))}${sd(t)} → ${show(m0(n))}${sd(n)}`);
   }
-  return html + `</div>`;
+  return html + foot + `</div>`;
 }
-let anatLabels = ["Default", "StitchMonkey"];
+const anatLabels = ["A", "B"];
 
-// The profile: the whole run, or the selected workload, from the version's instrumented runs.
-// Then and now: default vs StitchMonkey of one version, or StitchMonkey at B vs at A.
+// The profile of A and of B at the build: the whole run, or the selected workload, from their instrumented runs.
 function renderAnatomy(key, A, B) {
-  let then, now, how;
-  if (B?.anatomy && A.anatomy) { then = B.anatomy.mono; now = A.anatomy.mono; anatLabels = ["B", "A"]; how = "StitchMonkey at B → A"; }
-  else if (A.anatomy) { then = A.anatomy.base; now = A.anatomy.mono; anatLabels = ["Default", "StitchMonkey"]; how = B ? "B has no profile, so this is A's default → StitchMonkey" : "Default → StitchMonkey"; }
+  const then = A?.anatomy?.profile, now = B?.anatomy?.profile;
   $("anatTitle").textContent = "Profile";
-  const names = then ? [...new Set([...Object.keys(then.workloads), ...Object.keys(now.workloads)])].sort() : [];
+  const names = then && now ? [...new Set([...Object.keys(then.workloads), ...Object.keys(now.workloads)])].sort() : [];
   // Rows pick a workload only when the profile has the benchmark's rows as workloads.
   $("chart").classList.toggle("pick", names.length > 1);
   const name = names.includes(selected) ? selected : null;
-  $("anatWorkload").closest(".controls").hidden = !then;
+  $("anatWorkload").closest(".controls").hidden = !(then && now);
   $("anatWorkload").innerHTML = `<option value="">All workloads</option>` + names.map(n => `<option>${esc(n)}</option>`).join("");
   $("anatWorkload").value = name ?? "";
-  if (!then) {
+  if (!then || !now) {
     $("anatSub").title = "";
     $("anatSub").innerHTML = DATA[key].anatomy
-      ? `No instrumented runs of this build with ${esc(CONFIGS[configKey])} in <code>${esc(DATA[key].anatomy)}</code>, so no profile.`
+      ? `No instrumented runs of ${lacking(A, B, "anatomy")} at this build in <code>${esc(DATA[key].anatomy)}</code>, so no profile.`
       : `No profile recorded for ${LABEL[key]} yet.`;
     $("anatKey").innerHTML = $("anatTiles").innerHTML = $("anatCards").innerHTML = "";
     return;
   }
-  const a = A.anatomy;
-  $("anatSub").textContent = `${how}, ${name ?? "all workloads"}. For where time and bytes go, not for speed.`;
-  $("anatSub").title = `From the instrumented perf runs of ${a.fossil}, a different fossil than the scores, matched by build and machine (n = ${a.n}, run ${a.date}). Instrumentation inflates native time. Summed over each run`
+  const a = A.anatomy, b = B.anatomy;
+  $("anatSub").textContent = `B vs A, ${name ?? "all workloads"}. For where time and bytes go, not for speed.`;
+  $("anatSub").title = `From the instrumented perf runs of ${a.fossil}, a different fossil than the scores, matched by build, machine and variant (A n = ${a.n}, run ${a.date}; B n = ${b.n}, run ${b.date}). Instrumentation inflates native time. Summed over each run`
     + (name ? "; a workload counts from the first IC attach or Baseline compile in its scripts until the next workload's, so its loading and teardown count too." : ".");
-  $("anatKey").innerHTML = `<span class="key"><i class="t"></i>${anatLabels[0]}</span><span class="key arrow">→</span><span class="key"><i class="n"></i>${anatLabels[1]}</span>`;
+  $("anatKey").innerHTML = `<span class="key"><i class="t"></i>A ${esc(varA)}</span><span class="key arrow">→</span><span class="key"><i class="n"></i>B ${esc(varB)}</span>`;
   const T = name ? then.workloads[name] ?? {} : then.total, N = name ? now.workloads[name] ?? {} : now.total;
   const p = (x, ev) => m0(x.perf?.[ev]?.total);
   const per = (x, ev, by) => p(x, by) ? p(x, ev) / p(x, by) : 0;
   const bytes = x => Object.values(x.code_bytes ?? {}).reduce((s, v) => s + v[0], 0);
   const cns = x => Object.values(x.compile_ns ?? {}).reduce((s, v) => s + v[0], 0);
+  // Off-thread compiles only link on the main thread; their codegen runs on a helper thread.
+  const mainNs = x => m0(x.compile_main_ns);
+  const compiling = x => p(x, "cycles") ? m0(x.compiling?.cycles) / p(x, "cycles") * 100 : 0;
+  const hasCompiling = T.compiling && N.compiling;
   const tiles = [];
   const tile = (k, t, n, show, lower, tip) => {
     const tone = t > 0 ? ((lower ? n <= t : n >= t) ? "gain" : "loss") : "";
@@ -534,8 +497,13 @@ function renderAnatomy(key, A, B) {
     tile("iTLB MPKI", itlb(T), itlb(N), v => v.toFixed(2), true, "L1 iTLB misses (L2 TLB hits and misses) per thousand instructions");
   }
   tile("Code", bytes(T), bytes(N), v => si(v, "B"), true, "Baseline code compiled, and IC stub code attached");
-  if (T.compile_ns || N.compile_ns) tile("Compile", cns(T), cns(N), ms, true, "Baseline codegen and link time");
+  if (hasCompiling) tile("Compiling", compiling(T), compiling(N), v => v.toFixed(2) + "%", true,
+    "Share of the main thread's cycles spent in Baseline compiles: codegen of compiles on the main thread, and every compile's link");
+  else if (T.compile_main_ns && N.compile_main_ns) tile("Main-thread compile", mainNs(T), mainNs(N), ms, true,
+    "Baseline compile time on the main thread: codegen of compiles on the main thread, and every compile's link");
   tile("Mono exits", m0(T.mono_exits), m0(N.mono_exits), v => v.toFixed(0), true, "Exits from monomorphic code");
+  if (T.superstubs || N.superstubs) tile("SuperStub fallbacks", m0(T.superstubs?.fallback), m0(N.superstubs?.fallback), v => v.toFixed(0), true,
+    "Entries of SuperStub regions' fallbacks, each replaying the region in the VM");
   $("anatTiles").style.setProperty("--cols", `repeat(${tiles.length}, minmax(0, 1fr))`);
   $("anatTiles").innerHTML = `<div class="srow">${tiles.join("")}</div>`;
   const seg = `<div class="seg" role="group" aria-label="Perf event">${EVENTS.map(([k, l]) =>
@@ -544,7 +512,10 @@ function renderAnatomy(key, A, B) {
     card(`${EVENTS.find(e => e[0] === perfEvent)[1]} by code`, RANGES, T.perf?.[perfEvent], N.perf?.[perfEvent], v => si(v), seg)
     + `<div class="stack">`
     + card("Baseline code bytes", BYTES, T.code_bytes, N.code_bytes, v => si(v, "B"))
-    + card("Baseline compile time", NS, T.compile_ns, N.compile_ns, ms)
+    + card("Baseline compile time", NS, T.compile_ns, N.compile_ns, ms, "",
+      T.compile_main_ns && N.compile_main_ns ? `<p class="none" title="Codegen of compiles off thread runs on a helper thread; every compile links on the main thread.">`
+        + `On the main thread: ${ms(mainNs(T))} → ${ms(mainNs(N))}`
+        + (hasCompiling ? `, ${compiling(T).toFixed(2)}% → ${compiling(N).toFixed(2)}% of its cycles` : "") + `. The rest is codegen on helper threads.</p>` : "")
     + card("Baseline compiles", WHYS, T.compiles, N.compiles, v => v.toFixed(0))
     + `</div>`;
   $("anatCards").querySelectorAll("[data-event]").forEach(b => b.addEventListener("click", () => { perfEvent = b.dataset.event; render(); }));
@@ -552,26 +523,30 @@ function renderAnatomy(key, A, B) {
 
 // State: URL hash (shareable) wins over localStorage. The old bare "#octane" hash still works.
 const hash = new URLSearchParams(location.hash.slice(1));
-const want = { v: hash.get("v"), vs: hash.get("vs") };
-try { const s = localStorage.getItem("suite"); if (isSuite(s)) suiteKey = s; const c = localStorage.getItem("config"); if (c in CONFIGS) configKey = c; const o = localStorage.getItem("sort"); if (o) sort = o; } catch {}
+const want = { a: hash.get("a"), b: hash.get("b"), v: hash.get("v") };
+try {
+  const s = localStorage.getItem("suite"); if (isSuite(s)) suiteKey = s;
+  const o = localStorage.getItem("sort"); if (o) sort = o;
+  want.a ??= localStorage.getItem("a"); want.b ??= localStorage.getItem("b");
+} catch {}
 const hashSuite = hash.get("suite") ?? location.hash.slice(1);
 if (isSuite(hashSuite)) suiteKey = hashSuite;
-if (hash.get("c") in CONFIGS) configKey = hash.get("c");
 if (hash.get("sort")) sort = hash.get("sort");
 if (sort !== "name") sort = "delta";
 selected = hash.get("w");
 if (EVENTS.some(e => e[0] === hash.get("ev"))) perfEvent = hash.get("ev");
-fillVersions({ v: want.v, vs: want.vs ?? "" });
+fillPickers(want);
 document.querySelectorAll("#suiteSeg button").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.suite === suiteKey) return;
-  suiteKey = b.dataset.suite; selected = null; fillVersions(); render();
+  suiteKey = b.dataset.suite; selected = null; fillPickers(); render();
 }));
 function pick(row) { if (row?.dataset.name && $("chart").classList.contains("pick")) { selected = selected === row.dataset.name ? null : row.dataset.name; render(); } }
 $("chart").addEventListener("click", e => pick(e.target.closest(".row")));
 $("chart").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e.target.closest(".row")); } });
 $("anatWorkload").addEventListener("change", e => { selected = e.target.value || null; render(); });
-$("version").addEventListener("change", () => { fillCompare($("compare").value); render(); });
-$("compare").addEventListener("change", render);
+$("varA").addEventListener("change", e => { varA = e.target.value; fillPickers(); render(); });
+$("varB").addEventListener("change", e => { varB = e.target.value; fillPickers(); render(); });
+$("version").addEventListener("change", render);
 document.querySelectorAll("#sortSeg button").forEach(b => b.addEventListener("click", () => { sort = b.dataset.sort; render(); }));
 render();
 </script>

@@ -13,6 +13,8 @@ stitchmonkey = "record.py"
 stitchmonkey-no-ion = "record.py"
 stitchmonkey-no-hints = "record.py"
 stitchmonkey-no-ion-no-hints = "record.py"
+default-cache-no-ion = "record.py"
+superstubs-no-ion = "record.py"
 
 [analyses]
 speedometer3 = "analyze.py"

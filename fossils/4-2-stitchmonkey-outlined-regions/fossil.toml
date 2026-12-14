@@ -5,7 +5,13 @@ allow_failure = false
 perf-sensitive = false
 
 [analyses]
+keys = "keys.py"
+ends = "ends.py"
+lifecycle = "lifecycle.py"
 
 [artifacts]
 
 [variants]
+sp3-stitchmonkey-counted = "record.py"
+js3-stitchmonkey-counted = "record.py"
+octane-stitchmonkey-counted = "record.py"

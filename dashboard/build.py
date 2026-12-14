@@ -6,17 +6,17 @@ anywhere as a single file.
 
 A sync has three stages:
 
-  index     Each record becomes a Run: its fossil, machine and Firefox
-            version, and what it ran with (fossils/common/variant.py), read
-            from its output rather than its name.
+  index     Each record becomes a Run: its fossil, machine, Firefox version
+            and variant, the name it was buried under less its
+            instrumentation mode (fossils/common/variant.py).
   analyze   Each observation of the runs shown goes through its fossil's
             analysis script. Outputs are cached by the script, the common
             modules it imports and the observation.
-  assemble  Per suite, one entry per version and configuration (what the
-            runs turned off: Ion, JIT hints) that has default and StitchMonkey
-            runs: the scores of its plain runs and the profile (anatomy) of
-            its instrumented perf runs, each from its own fossil and the
-            latest record of each engine.
+  assemble  Per suite, one entry per version with, per variant it ran, the
+            scores of its plain runs and the profile (anatomy) of its
+            instrumented perf runs, each from its own fossil and the latest
+            record of that variant. The page compares any two variants of
+            a version.
 
 A version is a build commit measured on one machine. A record is analyzed
 only on the machine that took it, since its raw logs and perf data stay
@@ -46,7 +46,7 @@ FIREFOX = Path(os.environ.get('FIREFOX_ROOT', HERE.parent.parent / 'firefox'))
 FOSSILS = HERE.parent / 'fossils'
 COMMON = FOSSILS / 'common'
 sys.path.insert(0, str(COMMON))
-from variant import config, name, ran_with  # noqa: E402
+from variant import name, ran_with  # noqa: E402
 
 CACHE = Path.home() / '.cache/stitchmonkey-dashboard'
 DATA = CACHE / 'data.json'
@@ -80,11 +80,6 @@ FOSSIL_NAMES = [suite[part] for suite in SUITES.values() for part in ('scores', 
 # Each part: its analysis script and the instrumentation mode of its runs.
 PARTS = {'scores': {'analysis': 'analyze.py', 'mode': None},
          'anatomy': {'analysis': 'anatomy.py', 'mode': 'perf'}}
-# Configurations, as common/variant.py names them, the paper's first.
-CONFIGS = {'no-ion-no-hints': 'Ion off · hints off', 'no-ion': 'Ion off',
-           'no-hints': 'Hints off', 'as-configured': 'Ion · hints on'}
-# The page's names for the engines.
-ROLES = {'default': 'base', 'stitchmonkey': 'mono'}
 
 
 @dataclass
@@ -95,13 +90,9 @@ class Run:
     time: datetime
     machine: str | None
     version: tuple[str, str] | None  # (commit, branch), None when unknown here
-    engine: str
-    config: str
     mode: str | None
-    variant: str  # the variant of what it ran with
-    # Named for more than it ran with (stitchmonkey-eager, -capped): a one-off
-    # with options of its own, which mustn't stand in for its engine.
-    experiment: bool
+    variant: str  # the name it was buried under, less its mode
+    ran: str  # the variant of what its flags say it ran with
     setup: str  # how its machine was set up, in brief
     observations: list
 
@@ -157,21 +148,20 @@ def index(fossil, history):
         # Only this machine's reflog can date the records that didn't report.
         version = ((reported['commit'], reported['branch']) if reported
                    else version_at(history, time.timestamp()) if machine == HOST else None)
-        runs.append(Run(fossil, record, time, machine, version, ran['engine'], config(ran),
-                        ran['mode'], name(ran), manifest['variant'] != name(ran),
+        variant = manifest['variant'].removesuffix(f"-{ran['mode']}" if ran['mode'] else '')
+        runs.append(Run(fossil, record, time, machine, version, ran['mode'], variant, name(ran),
                         setup(manifest), observations))
     return runs
 
 
-def pairs(runs, mode, hidden):
-    """{(commit, branch, machine, config): {role: Run}} of the runs of a mode
-    whose version is known and not hidden and that aren't experiments, the
-    latest of each engine, where both engines ran."""
+def latest(runs, mode, hidden):
+    """{(commit, branch, machine, variant): Run} of the runs of a mode whose
+    version is known and not hidden, the latest of each variant."""
     found = {}
-    for run in runs:
-        if run.mode == mode and run.version and run.version not in hidden and not run.experiment:
-            found.setdefault((*run.version, run.machine, run.config), {})[ROLES[run.engine]] = run
-    return {key: roles for key, roles in found.items() if len(roles) == len(ROLES)}
+    for run in sorted(runs, key=lambda run: run.time):
+        if run.mode == mode and run.version and run.version not in hidden:
+            found[*run.version, run.machine, run.variant] = run
+    return found
 
 
 # Analyze
@@ -269,31 +259,28 @@ def summarize_tree(trees):
     return result
 
 
-def part(roles, outputs):
+def part(run, outputs):
     """What every part has: where and when it was run, and how many runs."""
-    latest = max(roles.values(), key=lambda run: run.time)
-    return {'fossil': latest.fossil,
-            'date': latest.time.strftime('%Y-%m-%d %H:%M'),
-            'records': {role: run.path.name for role, run in roles.items()},
-            'variants': {role: run.variant for role, run in roles.items()},
-            'setup': latest.setup,
-            'n': min(len(outs) for outs in outputs.values())}
+    return {'fossil': run.fossil,
+            'date': run.time.strftime('%Y-%m-%d %H:%M'),
+            'record': run.path.name,
+            'ran': run.ran,
+            'setup': run.setup,
+            'n': len(outputs)}
 
 
-def scores(spec, roles, outputs):
-    names = sorted(outputs['base'][0][spec['rows']])
-    entry = {**part(roles, outputs),
-             'summary': {role: summarize([m['score'] for m in ms]) for role, ms in outputs.items()},
-             'rows': [{'name': name, **{role: summarize([m[spec['rows']][name] for m in ms])
-                                        for role, ms in outputs.items()}}
-                      for name in names]}
+def scores(spec, run, outputs):
+    entry = {**part(run, outputs),
+             'summary': summarize([m['score'] for m in outputs]),
+             'rows': {name: summarize([m[spec['rows']][name] for m in outputs])
+                      for name in sorted(outputs[0][spec['rows']])}}
     if 'total' in spec:
-        entry['total'] = {role: summarize([m[spec['total']] for m in ms]) for role, ms in outputs.items()}
+        entry['total'] = summarize([m[spec['total']] for m in outputs])
     return entry
 
 
-def anatomy(spec, roles, outputs):
-    return {**part(roles, outputs), **{role: summarize_tree(ms) for role, ms in outputs.items()}}
+def anatomy(spec, run, outputs):
+    return {**part(run, outputs), 'profile': summarize_tree(outputs)}
 
 
 ASSEMBLE = {'scores': scores, 'anatomy': anatomy}
@@ -313,52 +300,49 @@ def sync():
     hidden = {version for version, v in versions.items() if v.get('hide')}
     history = head_history()
 
-    # Index, and pair each suite's runs by version and configuration.
-    found = {}  # (suite, part, key) -> {role: Run}
+    # Index, keeping each suite's latest run of each version and variant.
+    found = {}  # (suite, part, key) -> Run
     for suite, spec in SUITES.items():
         for kind, how in PARTS.items():
-            for key, roles in pairs(index(spec[kind], history), how['mode'], hidden).items():
-                found[suite, kind, key] = roles
+            for key, run in latest(index(spec[kind], history), how['mode'], hidden).items():
+                found[suite, kind, key] = run
 
-    # Analyze every observation of the paired runs.
+    # Analyze every observation of those runs.
     jobs = [(FOSSILS / run.fossil / PARTS[kind]['analysis'], run, i)
-            for (_, kind, _), roles in found.items() for run in roles.values()
-            for i in range(len(run.observations))]
+            for (_, kind, _), run in found.items() for i in range(len(run.observations))]
     results = analyze_all(jobs)
 
-    # Assemble one entry per suite, version and configuration.
+    # Assemble one entry per suite and version, with its variants' parts.
     data = {'machines': {key: {'label': machine['label'], 'about': machine['about']}
-                         for key, machine in MACHINES.items()},
-            'configs': CONFIGS}
+                         for key, machine in MACHINES.items()}}
     for suite, spec in SUITES.items():
         entries = {}
-        for (s, kind, key), roles in found.items():
+        for (s, kind, (commit, branch, machine, variant)), run in found.items():
             if s != suite:
                 continue
             script = FOSSILS / spec[kind] / PARTS[kind]['analysis']
-            outputs = {role: [results.get((script, i, run.path)) for i in range(len(run.observations))]
-                       for role, run in roles.items()}
-            if any(out is None for outs in outputs.values() for out in outs):
-                commit, branch, machine, cfg = key
-                print(f'{spec[kind]}: skipped {branch}@{commit} {cfg} on {machine}, '
+            outputs = [results.get((script, i, run.path)) for i in range(len(run.observations))]
+            if any(out is None for out in outputs):
+                print(f'{spec[kind]}: skipped {variant} of {branch}@{commit} on {machine}, '
                       'no analysis here (failed above, or just pull)', file=sys.stderr)
                 continue
-            entries.setdefault(key, {})[kind] = ASSEMBLE[kind](spec, roles, outputs)
+            parts = entries.setdefault((commit, branch, machine), {}).setdefault(variant, {})
+            parts[kind] = ASSEMBLE[kind](spec, run, outputs)
         data[suite] = {'fossil': spec['scores'], 'anatomy': spec['anatomy'],
                        'unit': spec['unit'], 'lower': spec['lower'],
                        'versions': sorted(
-                           ({'commit': commit, 'branch': branch, 'machine': machine, 'config': cfg,
+                           ({'commit': commit, 'branch': branch, 'machine': machine,
                              'description': (versions.get((commit, branch), {}).get('description')
                                              or subject(commit)),
-                             'date': max(p['date'] for p in parts.values()), **parts}
-                            for (commit, branch, machine, cfg), parts in entries.items()),
+                             'date': max(p['date'] for parts in variants.values() for p in parts.values()),
+                             'variants': dict(sorted(variants.items()))}
+                            for (commit, branch, machine), variants in entries.items()),
                            key=lambda entry: entry['date'], reverse=True)}
     CACHE.mkdir(parents=True, exist_ok=True)
     DATA.write_text(json.dumps(data))
     for suite in SUITES:
-        print(suite, ', '.join(f"{v['branch']}@{v['commit']} {v['config']} on {v['machine']} ("
-                               + ', '.join(f"{p} n={v[p]['n']}" for p in PARTS if p in v) + ')'
-                               for v in data[suite]['versions']))
+        print(suite, '; '.join(f"{v['branch']}@{v['commit']} on {v['machine']}: "
+                               + ', '.join(v['variants']) for v in data[suite]['versions']))
     return data
 
 

@@ -28,6 +28,16 @@ after its engine, then what it turns off:
   options change as they pay off.
 - `-no-ion`: with `javascript.options.ion` set to false.
 - `-no-hints`: with `javascript.options.jithints` set to false.
+- `default-cache-no-ion`: as `default-no-ion`, with the Baseline cache
+  (`JIT_OPTION_useBaselineCache=true`), which isolates its part in
+  `superstubs-no-ion`.
+- `superstubs-no-ion`: as `default-no-ion`, with
+  `JIT_OPTION_superStubs=true`, so Baseline code calls one SuperStub for a
+  region of ops with several ICs (the `justin/stitchmonkey-superstubs`
+  branch), and `JIT_OPTION_useBaselineCache=true`, so scripts that JIT hints
+  compile in later realms take a warm compile's code with its regions.
+  Records before 2026-12-13 ran without the cache. Compare it with
+  `default-no-ion` on the same build.
 
 The variants are the eight combinations: `default`, `default-no-ion`,
 `default-no-hints`, `default-no-ion-no-hints`, and the same four for

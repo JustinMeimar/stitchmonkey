@@ -123,7 +123,7 @@ class Codemap:
     replaces the ranges it overlaps, and sub-ranges of a code range go with
     it."""
 
-    TOP = {'code', 'baseline', 'mono', 'stub', 'blinterp', 'trampolines'}
+    TOP = {'code', 'baseline', 'mono', 'stub', 'superstub', 'blinterp', 'trampolines'}
     PAGE = 12
 
     def __init__(self, path):
@@ -198,10 +198,12 @@ SUB_CATEGORIES = {
     ('mono', 'mono-exits'): 'mono:exits',
     ('mono', None): 'mono:ops',
     ('baseline', 'ic-chain'): 'baseline:chain-calls',
+    ('baseline', 'ic-superstub'): 'baseline:superstub-calls',
     ('baseline', None): 'baseline:ops',
     ('trampolines', 'mono-exit-trampolines'): 'mono-exit-trampolines',
     ('trampolines', None): 'trampolines',
     ('stub', None): 'ic-stubs',
+    ('superstub', None): 'superstubs',
     ('blinterp', None): 'blinterp',
 }
 

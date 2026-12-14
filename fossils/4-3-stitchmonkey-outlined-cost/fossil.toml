@@ -1,11 +1,17 @@
 name = "4-3-stitchmonkey-outlined-cost"
-description = "Speedometer 3 as configured with and without outlined monomorphic Baseline code, and with region programs emitting their cold paths instead of calling thunks: scores from plain launches, and under perf the cycles and L1i misses of Baseline bodies, region sites, region programs by their number of ICs, IC stubs and thunks."
+description = "Speedometer 3 as configured with and without outlined monomorphic Baseline code: scores from plain launches, and under perf the cycles and L1i misses of Baseline bodies, region sites, region programs by their number of ICs and IC stubs."
 default_iterations = 3
 allow_failure = false
-perf-sensitive = false
+perf-sensitive = true
 
 [analyses]
+speedometer3 = "speedometer3.py"
+cost = "cost.py"
 
 [artifacts]
 
 [variants]
+default = "record.py"
+default-perf = "record.py"
+stitchmonkey = "record.py"
+stitchmonkey-perf = "record.py"

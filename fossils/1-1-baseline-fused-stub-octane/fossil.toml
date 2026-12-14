@@ -13,6 +13,8 @@ stitchmonkey = "record.py"
 stitchmonkey-no-ion = "record.py"
 stitchmonkey-no-hints = "record.py"
 stitchmonkey-no-ion-no-hints = "record.py"
+stitchmonkey-outlined-no-ion-no-hints = "record.py"
+superstubs-no-ion = "record.py"
 
 [analyses]
 octane = "analyze.py"

@@ -8,15 +8,23 @@ launch and for each of its workloads (sub-benchmarks):
       "mono_exits": monomorphic exits,
       "code_bytes": {PIECE: bytes of the Baseline code compiled, and "ic-stubs"},
       "compile_ns": {PIECE: Baseline codegen time, and "link"},
+      "compile_main_ns": Baseline compile time on the main thread,
       "perf":       {EVENT: {RANGE: count of the main thread, and "total"}},
+      "compiling":  {EVENT: count of the main thread while it compiles},
+      "superstubs": {WHAT: SuperStub region events, such as "fallback"},
     }
 
 PIECE is what the codegen emitted: "inline-stubs", "exits" (out-of-line exit
-paths of inline stubs), "copy-calls", "chain-calls" and "other". The pieces
+paths of inline stubs), "copy-calls", "chain-calls", "superstub-calls" (calls
+of a SuperStub region's chain) and "other". The pieces
 of "code_bytes" and "compile_ns" add up to all Baseline code bytes and all
-codegen time. "ic-stubs" is the IC stub code attached, "link" the time spent
+codegen time. "ic-stubs" is the IC stub code attached, "superstubs" the SuperStub code,
+"link" the time spent
 linking compiled code. Launches from before the engine timed codegen have no
-"compile_ns". EVENT is "cycles", "instructions", "l1i-misses",
+"compile_ns". Codegen of a compile off thread runs on a helper thread, but
+every compile links on the main thread, so "compile_main_ns" is the codegen
+of the compiles on the main thread and all of the link time, and
+"compiling" counts the main thread's samples in those spans. EVENT is "cycles", "instructions", "l1i-misses",
 "itlb-l2-hits" or "itlb-l2-misses", counted only in launches recorded under
 perf, and RANGE is one of RANGES.
 
@@ -45,7 +53,9 @@ RANGES = {
     'mono:ops': 'mono:ops',
     'baseline:chain-calls': 'baseline:chain-calls',
     'baseline:ops': 'baseline:ops',
+    'baseline:superstub-calls': 'baseline:superstub-calls',
     'ic-stubs': 'ic-stubs',
+    'superstubs': 'superstubs',
     'blinterp': 'blinterp',
     'trampolines': 'trampolines',
     'native:libxul.so:js': 'js',
@@ -55,11 +65,20 @@ RANGES = {
 }
 
 
+def main_thread_ns(event):
+    """How long a timed compile held the main thread: its link, which ends
+    when it is logged, and its codegen before that unless it ran off thread."""
+    codegen, link = event['ns']
+    return link + (0 if event.get('offthread') else codegen)
+
+
 def piece(disposition):
     if disposition == 'inline':
         return 'inline-stubs'
     if disposition == 'copy':
         return 'copy-calls'
+    if disposition == 'superstub':
+        return 'superstub-calls'
     return 'chain-calls'
 
 
@@ -75,7 +94,10 @@ class Part:
         self.mono_exits = 0
         self.code_bytes = Counter()
         self.compile_ns = Counter()
+        self.compile_main_ns = 0
         self.perf = defaultdict(Counter)
+        self.compiling = Counter()
+        self.superstubs = Counter()
 
     def add_compile(self, event):
         self.compiles[event['why']] += 1
@@ -96,22 +118,30 @@ class Part:
             self.compile_ns['other'] += codegen - sum(
                 ic[IC_EMIT_NS] + ic[IC_EXIT_NS] for ic in event['ics'])
             self.compile_ns['link'] += link
+            self.compile_main_ns += main_thread_ns(event)
 
     def add(self, other):
         self.compiles.update(other.compiles)
         self.mono_exits += other.mono_exits
         self.code_bytes.update(other.code_bytes)
         self.compile_ns.update(other.compile_ns)
+        self.compile_main_ns += other.compile_main_ns
         for event, counts in other.perf.items():
             self.perf[event].update(counts)
+        self.compiling.update(other.compiling)
+        self.superstubs.update(other.superstubs)
 
     def json(self):
         result = {'compiles': dict(self.compiles), 'mono_exits': self.mono_exits,
                   'code_bytes': dict(self.code_bytes)}
         if self.compile_ns:
             result['compile_ns'] = dict(self.compile_ns)
+            result['compile_main_ns'] = self.compile_main_ns
         if self.perf:
             result['perf'] = {event: dict(counts) for event, counts in self.perf.items()}
+            result['compiling'] = {event: self.compiling[event] for event in self.perf}
+        if self.superstubs:
+            result['superstubs'] = dict(self.superstubs)
         return result
 
 
@@ -123,6 +153,7 @@ class Process:
         self.workloads = defaultdict(Part)
         self.times = []
         self.names = []
+        self.compile_spans = []
 
     def mark(self, t, name):
         if not self.names or self.names[-1] != name:
@@ -136,6 +167,10 @@ class Process:
     def parts(self, t):
         part = self.at(t)
         return (self.total, part) if part else (self.total,)
+
+    def compiling(self, t):
+        i = bisect.bisect_right(self.compile_spans, (t, float('inf'))) - 1
+        return i >= 0 and t <= self.compile_spans[i][1]
 
 
 def source(event):
@@ -157,17 +192,23 @@ def read_process(path, workload_of):
         if ev == 'compile':
             for part in process.parts(event['t']):
                 part.add_compile(event)
+            if 'ns' in event:
+                process.compile_spans.append((event['t'] - main_thread_ns(event), event['t']))
         elif ev == 'exit':
             for part in process.parts(event['t']):
                 part.mono_exits += 1
+        elif ev == 'superstub':
+            for part in process.parts(event['t']):
+                part.superstubs[event['what']] += 1
     codemap = path.with_name(f'codemap-{path.stem.split("-")[1]}.txt')
     if codemap.exists():
         with open(codemap, errors='replace') as f:
             for line in f:
                 fields = line.split(' ', 4)
-                if len(fields) > 3 and fields[3] == 'stub':
+                if len(fields) > 3 and fields[3] in ('stub', 'superstub'):
                     for part in process.parts(int(fields[0])):
-                        part.code_bytes['ic-stubs'] += int(fields[2])
+                        part.code_bytes['ic-stubs' if fields[3] == 'stub' else 'superstubs'] += int(fields[2])
+    process.compile_spans.sort()
     return process
 
 
@@ -205,9 +246,12 @@ def read_perf(data, stats, processes_by_pid):
             if first <= ns <= last:
                 continue
             name = perf_range(cat)
+            compiling = process.compiling(ns)
             for part in process.parts(ns):
                 part.perf[event][name] += period
                 part.perf[event]['total'] += period
+                if compiling:
+                    part.compiling[event] += period
 
 
 def anatomy(stats, workload_of, perf=None):

@@ -24,13 +24,13 @@ modules it imports and the observation, so editing a module only re-analyzes
 what imports it. A cold sync prints a line per analysis it runs.
 
 The six fossils are fixed in `SUITES` in `build.py`; everything else is read
-from their records. What a record ran with (engine, Ion and JIT hints on or
-off) comes from the flags in its output through `fossils/common/variant.py`,
-never from its variant name, so a new variant needs no dashboard change. Each
-configuration (what both engines' runs turned off) is a choice on the page,
-and a version is listed in each configuration where it has runs of both
-engines. `build.py`'s docstring describes its three stages: index, analyze,
-assemble.
+from their records. A record's variant is the name it was buried under, less
+its instrumentation mode, so a new variant (an experiment like
+`stitchmonkey-outlined-no-ion-no-hints`) needs no dashboard change. The page
+picks any two variants as A and B, and lists the builds that ran both; what
+the flags in a record's output say it ran with (`fossils/common/variant.py`)
+is shown in its tooltip. `build.py`'s docstring describes its three stages:
+index, analyze, assemble.
 
 The page is compiled from the fossil records, so adding a result is only
 burying the fossil runs (each runner records the Firefox commit and branch).

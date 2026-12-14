@@ -23,11 +23,14 @@ BENCHMARKS = ['richards', 'deltablue', 'crypto', 'raytrace', 'earley-boyer',
               'code-load', 'box2d', 'zlib', 'typescript']
 OFF = ['--no-ion', '--disable-jithints']
 MONO = ['--baseline-mono']
+SUPERSTUBS = ['--super-stubs']
 VARIANTS = {
     'default-perf': [],
     'stitchmonkey-perf': MONO,
     'default-no-ion-no-hints-perf': OFF,
     'stitchmonkey-no-ion-no-hints-perf': OFF + MONO,
+    'default-no-ion-perf': ['--no-ion'],
+    'superstubs-no-ion-perf': ['--no-ion'] + SUPERSTUBS,
 }
 PERF_FREQUENCY = '999'
 

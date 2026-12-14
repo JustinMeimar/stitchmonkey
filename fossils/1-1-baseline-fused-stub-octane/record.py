@@ -19,6 +19,8 @@ BENCHMARKS = ['richards', 'deltablue', 'crypto', 'raytrace', 'earley-boyer',
 ION_OFF = ['--no-ion']
 HINTS_OFF = ['--disable-jithints']
 MONO = ['--baseline-mono']
+OUTLINED = ['--baseline-mono-outlined']
+SUPERSTUBS = ['--super-stubs']
 VARIANTS = {
     'default': [],
     'default-no-ion': ION_OFF,
@@ -28,6 +30,8 @@ VARIANTS = {
     'stitchmonkey-no-ion': ION_OFF + MONO,
     'stitchmonkey-no-hints': HINTS_OFF + MONO,
     'stitchmonkey-no-ion-no-hints': ION_OFF + HINTS_OFF + MONO,
+    'stitchmonkey-outlined-no-ion-no-hints': ION_OFF + HINTS_OFF + MONO + OUTLINED,
+    'superstubs-no-ion': ION_OFF + SUPERSTUBS,
 }
 
 

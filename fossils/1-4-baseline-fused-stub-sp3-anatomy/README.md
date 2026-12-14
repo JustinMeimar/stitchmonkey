@@ -31,6 +31,13 @@ off, then its instrumentation:
 
 - `default`: the browser as configured, IC chains.
 - `stitchmonkey`: as `default`, with the options of 1-2's `stitchmonkey`.
+- `superstubs`: as `default`, with SuperStubs (`JIT_OPTION_superStubs`), on
+  the SuperStubs branch, which writes no `JS_MONO_COUNTS` counters, so only
+  with `-no-ion-perf`.
+- `superstubs-cache`: as `superstubs`, with the Baseline cache
+  (`JIT_OPTION_useBaselineCache`), so scripts that JIT hints compile in later
+  realms take the cached code of a warm compile with its SuperStub regions.
+- `-no-ion`: with `javascript.options.ion` set to false.
 - `-no-ion-no-hints`: with `javascript.options.ion` and
   `javascript.options.jithints` set to false.
 - `-counted`: with `JS_MONO_COUNTS`.
@@ -48,6 +55,13 @@ with native code outside libxul.
 just build build-browser-release
 direnv exec ~/spidermonkey fossil bury 1-4-baseline-fused-stub-sp3-anatomy --project stitchmonkey \
   --variant default-counted,stitchmonkey-counted,default-perf,stitchmonkey-perf,default-no-ion-no-hints-counted,stitchmonkey-no-ion-no-hints-counted,default-no-ion-no-hints-perf,stitchmonkey-no-ion-no-hints-perf
+```
+
+On the SuperStubs branch:
+
+```sh
+direnv exec ~/spidermonkey fossil bury 1-4-baseline-fused-stub-sp3-anatomy --project stitchmonkey \
+  --variant default-no-ion-perf,superstubs-no-ion-perf,superstubs-cache-no-ion-perf
 ```
 
 The nix `perf` wrapper puts its own Python first on `PATH`, so `record.py`
